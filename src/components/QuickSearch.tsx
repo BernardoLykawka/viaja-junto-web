@@ -18,8 +18,6 @@ interface Result {
 
 const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const PER_GROUP = 6;
-const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
-export const SHORTCUT_LABEL = isMac ? '⌘K' : 'Ctrl K';
 
 /**
  * Busca rápida (Ctrl+K ou ⌘K, ou o botão da barra): procura de uma vez em viagens do usuário, destinos e
@@ -104,7 +102,6 @@ export function QuickSearch() {
       <button type="button" className="search-trigger type-label-md" onClick={() => setOpen(true)} aria-keyshortcuts="Control+K Meta+K">
         <MagnifyingGlass size={20} aria-hidden />
         <span className="search-trigger-text">Buscar</span>
-        <kbd className="type-label-sm">{SHORTCUT_LABEL}</kbd>
       </button>
       <dialog ref={dialog} className="dialog search-dialog" onClose={() => setOpen(false)} onClick={(e) => e.target === dialog.current && setOpen(false)} aria-label="Busca rápida">
         {open && (
