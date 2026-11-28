@@ -63,7 +63,7 @@ img.fade.loaded { opacity: 1; transition: opacity var(--motion-slow) var(--ease-
 .tab[aria-selected="true"] { animation: none; }
 .nav-item[aria-current="page"]::after { animation: dot-in var(--motion-base) var(--ease-out) backwards; }
 .star-option:hover svg { transform: scale(1.15); transition: transform var(--motion-fast) var(--ease-out); }
-.search-field { transition: background-color var(--motion-fast) var(--ease-standard); }
+.search-field .field-icon { transition: background-color var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard), box-shadow var(--motion-fast) var(--ease-standard); }
 .progress-fill { transition: width var(--motion-slow) var(--ease-out); }
 
 /* ---------- Modais ---------- */

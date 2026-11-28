@@ -316,7 +316,9 @@ body.discovery .app-bar { position: absolute; left: 0; right: 0; background: tra
 .grid-cards .photo-card { height: 260px; }
 .bare { border: 0; background: transparent; padding: 0; min-width: 0; width: 100%; color: var(--color-on-surface-variant); font: inherit; }
 .bare:focus-visible { outline: 0; }
-.search-field:focus-within { background: var(--color-background); border-radius: var(--radius-full); }
+.search-field:focus-within .field-icon { background: var(--color-primary-strong); color: var(--color-on-primary); }
+.search-field:focus-within .bare { color: var(--color-on-surface); }
+.search-field:has(:focus-visible) .field-icon { box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 35%, transparent); }
 .search-bar .search-field:nth-child(3) { border-right: 0; }
 .brand { cursor: pointer; }
 .hero-text { margin: 0; }
