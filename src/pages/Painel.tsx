@@ -48,7 +48,6 @@ export function Painel() {
   // Sem login, criar viagem leva ao login e volta para cá.
   const openDialog = (draft?: TripDraft) => (authed ? setDialog({ open: true, draft }) : navigate('/entrar', { state: { from: '/' } }));
 
-  const firstName = me.data?.name.split(' ')[0];
   const companions = new Set(list.flatMap((t) => tripPeople(t).map((m) => m.user.id)).filter((id) => id !== me.data?.id)).size;
   const ongoing = list.filter((t) => t.status !== 'COMPLETED').length;
   const tripsError = trips.error ?? top.error;
@@ -89,11 +88,9 @@ export function Painel() {
 
         <div className="container">
           <div className="hero-copy">
-            {firstName && <p className="type-label-md muted">Olá, {firstName}</p>}
-            <p className="hero-overline type-label-overline">
-              Planeje. Divida. Viaje.
+            <div className="hero-overline" aria-hidden>
               <HeroPlane />
-            </p>
+            </div>
             <h1 id="hero-title" className="hero-title type-display-hero">Sua viagem <em>começa aqui.</em></h1>
             <p className="hero-text type-body-lg">Monte o roteiro, controle o orçamento e divida as despesas com quem vai junto.</p>
           </div>

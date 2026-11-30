@@ -58,10 +58,7 @@ export function Layout() {
             <span className="brand-mark">
               <Compass weight="fill" size={24} aria-hidden />
             </span>
-            <span>
-              <span className="type-headline-sm">ViajaJunto</span>
-              <span className="brand-tagline type-body-sm">Viagens em grupo</span>
-            </span>
+            <span className="type-headline-sm">ViajaJunto</span>
           </Link>
           <nav className="top-nav" aria-label="Principal">
             {NAV.map((n) => (
