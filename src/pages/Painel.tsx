@@ -1,7 +1,7 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  AirplaneTilt, CalendarBlank, CaretRight, Globe, ArrowRight, MapPin, MapTrifold, UsersThree, type Icon,
+  AirplaneTilt, CaretRight, Globe, ArrowRight, MapPin, MapTrifold, UsersThree, type Icon,
 } from '@phosphor-icons/react';
 import { errorMessage } from '../lib/api';
 import { daysUntil, money } from '../lib/format';
@@ -12,12 +12,13 @@ import { TripCard } from '../components/TripCard';
 import { CatalogActivityCard } from '../components/CatalogActivityCard';
 import { CategoryBadge } from '../components/CategoryBadge';
 import type { Place, Trip } from '../lib/types';
-import { matchPlace, placeLabel } from '../lib/places';
+import { filterPlaces, matchPlace, placeLabel } from '../lib/places';
 import { Alert, AvatarStack, Button, EmptyState, Skeleton } from '../components/ui';
 import { Carousel, PhotoCard, RatingPill } from '../components/PhotoCard';
 import { NovaViagemDialog, type TripDraft } from '../components/NovaViagemDialog';
-import { FadeImg } from '../components/FadeImg';
+import { FadeImg, sizedPhoto } from '../components/FadeImg';
 import { HeroPlane } from '../components/HeroPlane';
+import { DateField } from '../components/DateField';
 import { tripPeople } from '../lib/members';
 import { BadgeAlbum } from '../components/badges/Badges';
 
@@ -239,34 +240,165 @@ function SearchBar({ places, onSubmit }: { places: Place[]; onSubmit: (d: TripDr
   const [where, setWhere] = useState('');
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(-1);
+  const fieldRef = useRef<HTMLDivElement>(null);
+  const listId = useId();
+
+  const suggestions = useMemo(() => filterPlaces(places, where, 6), [places, where]);
+  const showList = open && (suggestions.length > 0 || where.trim().length > 0);
+
+  useEffect(() => {
+    if (!open) return;
+    const onOutside = (e: PointerEvent) => {
+      if (fieldRef.current && !fieldRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', onOutside);
+    return () => document.removeEventListener('pointerdown', onOutside);
+  }, [open]);
+
+  const pick = (p: Place) => {
+    setWhere(placeLabel(p));
+    setOpen(false);
+    setActive(-1);
+  };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setOpen(true);
+      setActive((i) => (suggestions.length ? (i + 1) % suggestions.length : -1));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setOpen(true);
+      setActive((i) => (suggestions.length ? (i <= 0 ? suggestions.length - 1 : i - 1) : -1));
+    } else if (e.key === 'Enter' && open && active >= 0 && suggestions[active]) {
+      e.preventDefault();
+      pick(suggestions[active]!);
+    } else if (e.key === 'Escape') {
+      setOpen(false);
+      setActive(-1);
+    }
+  };
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    setOpen(false);
     const place = matchPlace(places, where);
     const name = place ? place.name : where.trim();
     onSubmit({ name: name ? `Viagem para ${name}` : '', start, end, place: place ?? undefined });
   };
+
   return (
     <form className="search-bar" aria-labelledby="criar-viagem-chip" onSubmit={submit}>
       <span id="criar-viagem-chip" className="search-chip type-label-sm"><AirplaneTilt size={14} weight="fill" aria-hidden /> Criar viagem</span>
-      <label className="search-field">
-        <span className="field-icon"><MapPin size={20} aria-hidden /></span>
-        <span className="field-text">
-          <span className="type-label-md">Para onde?</span>
-          {/* Sugestões do catálogo: escolher uma já coloca o destino no roteiro da viagem nova. */}
-          <input className="bare type-body-sm" placeholder="Cidade ou país" list="destinos-catalogo" autoComplete="off" value={where} onChange={(e) => setWhere(e.target.value)} />
-          <datalist id="destinos-catalogo">
-            {places.map((p) => <option key={p.id} value={placeLabel(p)} />)}
-          </datalist>
-        </span>
-      </label>
-      <label className="search-field">
-        <span className="field-icon"><CalendarBlank size={20} aria-hidden /></span>
-        <span className="field-text"><span className="type-label-md">Ida</span><input className="bare type-body-sm" type="date" value={start} onChange={(e) => setStart(e.target.value)} /></span>
-      </label>
-      <label className="search-field" style={{ borderRight: 0 }}>
-        <span className="field-icon"><CalendarBlank size={20} aria-hidden /></span>
-        <span className="field-text"><span className="type-label-md">Volta</span><input className="bare type-body-sm" type="date" value={end} min={start || undefined} onChange={(e) => setEnd(e.target.value)} /></span>
-      </label>
+      <div className="search-field place-field" ref={fieldRef}>
+        <label className="place-field-trigger">
+          <span className="field-icon"><MapPin size={20} aria-hidden /></span>
+          <span className="field-text">
+            <span className="type-label-md">Para onde?</span>
+            {/* Autocomplete no tema do mapa: escolher uma sugestão já coloca o destino no roteiro da viagem nova. */}
+            <input
+              className="bare type-body-sm"
+              placeholder="Cidade ou país"
+              autoComplete="off"
+              role="combobox"
+              aria-expanded={showList}
+              aria-controls={listId}
+              aria-autocomplete="list"
+              aria-activedescendant={active >= 0 && suggestions[active] ? `${listId}-${suggestions[active]!.id}` : undefined}
+              value={where}
+              onFocus={() => setOpen(true)}
+              onChange={(e) => {
+                setWhere(e.target.value);
+                setOpen(true);
+                setActive(-1);
+              }}
+              onKeyDown={onKeyDown}
+            />
+          </span>
+        </label>
+        {showList && (
+          <div className="place-autocomplete" role="region" aria-label="Sugestões de destinos">
+            <p className="place-autocomplete-head type-label-sm muted">
+              {where.trim() ? 'Destinos encontrados' : 'Destinos populares'}
+            </p>
+            {suggestions.length > 0 ? (
+              <ul
+                id={listId}
+                className="place-autocomplete-list"
+                role="listbox"
+                onMouseMove={active >= 0 ? () => setActive(-1) : undefined}
+              >
+                {suggestions.map((p, idx) => (
+                  <li key={p.id} role="presentation">
+                    <button
+                      type="button"
+                      id={`${listId}-${p.id}`}
+                      role="option"
+                      aria-selected={idx === active}
+                      className={`place-option${idx === active ? ' active' : ''}`}
+                      onPointerDown={(e) => {
+                        e.preventDefault();
+                        pick(p);
+                      }}
+                    >
+                      {p.photoUrl ? (
+                        <img src={sizedPhoto(p.photoUrl, 96) ?? p.photoUrl} alt="" width={36} height={36} className="place-option-thumb" />
+                      ) : (
+                        <span className="place-option-thumb fallback" aria-hidden>
+                          <MapPin size={16} weight="fill" />
+                        </span>
+                      )}
+                      <span className="place-option-text">
+                        <span className="type-label-md place-option-name">{p.name}</span>
+                        <span className="type-body-sm muted">{p.country}</span>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <button
+                type="button"
+                className="place-option place-option-free"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  setOpen(false);
+                }}
+              >
+                <span className="place-option-thumb fallback" aria-hidden>
+                  <MapPin size={16} weight="fill" />
+                </span>
+                <span className="place-option-text">
+                  <span className="type-label-md place-option-name">{where.trim()}</span>
+                  <span className="type-body-sm muted">Usar como destino personalizado</span>
+                </span>
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+      <DateField
+        label="Ida"
+        value={start}
+        onChange={(iso) => {
+          setStart(iso);
+          if (end && iso && end < iso) setEnd('');
+        }}
+        rangeStart={start}
+        rangeEnd={end}
+      />
+      <DateField
+        label="Volta"
+        value={end}
+        onChange={setEnd}
+        min={start || undefined}
+        rangeStart={start}
+        rangeEnd={end}
+        align="right"
+        noBorderRight
+      />
       <button type="submit" className="search-button" aria-label="Criar viagem com estes dados">
         <ArrowRight size={24} aria-hidden /><span className="label type-label-lg">Criar viagem</span>
       </button>

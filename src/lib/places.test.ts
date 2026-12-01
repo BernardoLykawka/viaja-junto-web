@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { matchPlace, placeLabel } from './places';
+import { filterPlaces, matchPlace, placeLabel } from './places';
 import type { Place } from './types';
 
 const place = (id: number, name: string, city: string | null, country: string): Place => ({
   id, name, city, country, isoCode: null, description: null, category: null, photoUrl: null, averageRating: null, reviewCount: 0,
 });
-const places = [place(2, 'Rio de Janeiro', 'Rio de Janeiro', 'Brasil'), place(4, 'Bariloche', 'San Carlos de Bariloche', 'Argentina')];
+const places = [
+  place(2, 'Rio de Janeiro', 'Rio de Janeiro', 'Brasil'),
+  place(3, 'Tóquio', 'Tóquio', 'Japão'),
+  place(4, 'Bariloche', 'San Carlos de Bariloche', 'Argentina'),
+];
 
 describe('matchPlace', () => {
   it('acha pela sugestão escolhida, pelo nome ou pela cidade', () => {
@@ -17,6 +21,18 @@ describe('matchPlace', () => {
   it('não acha texto livre que não está no catálogo', () => {
     expect(matchPlace(places, 'Lisboa')).toBeNull();
     expect(matchPlace(places, '  ')).toBeNull();
+  });
+});
+
+describe('filterPlaces', () => {
+  it('filtra por cidade ou país ignorando acentos e maiúsculas', () => {
+    expect(filterPlaces(places, 'toq').map((p) => p.id)).toEqual([3]);
+    expect(filterPlaces(places, 'arg').map((p) => p.id)).toEqual([4]);
+    expect(filterPlaces(places, 'carlo').map((p) => p.id)).toEqual([4]);
+  });
+
+  it('retorna todas até o limite quando a busca está vazia', () => {
+    expect(filterPlaces(places, '', 2).map((p) => p.id)).toEqual([2, 3]);
   });
 });
 
