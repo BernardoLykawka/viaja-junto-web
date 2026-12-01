@@ -87,7 +87,9 @@ img.fade.loaded { opacity: 1; transition: opacity var(--motion-slow) var(--ease-
 .search-chip { animation: pop-in var(--motion-base) var(--ease-out) 600ms backwards; }
 
 /* ---------- Mapa-múndi ---------- */
+@keyframes slide-in-left { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
 .world-map .country.visited, .world-map .country.planned { animation: fade-in 800ms var(--ease-standard) backwards; }
+.world-map-drawer { animation: slide-in-left var(--motion-base) var(--ease-out) backwards; }
 
 /* ---------- Movimento reduzido: tudo instantâneo, sem deslocamento ---------- */
 @media (prefers-reduced-motion: reduce) {

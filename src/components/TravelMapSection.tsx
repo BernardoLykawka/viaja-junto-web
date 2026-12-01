@@ -14,7 +14,13 @@ export function TravelMapSection({ history, id = 'mapa', className = '' }: { his
         <h2 id={`${id}-h`} className="type-headline-sm card-title">Seu mapa de viagens</h2>
       </div>
       <Suspense fallback={placeholder}>
-        {history.loading ? placeholder : <WorldMap visited={history.visitedCountries} planned={history.plannedCountries} />}
+        {history.loading ? placeholder : (
+          <WorldMap
+            visited={history.visitedCountries}
+            planned={history.plannedCountries}
+            visitedCitiesByCountry={history.visitedCitiesByCountry}
+          />
+        )}
       </Suspense>
     </section>
   );

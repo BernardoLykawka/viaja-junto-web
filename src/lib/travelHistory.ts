@@ -12,10 +12,25 @@ import type { Activity, Trip, TripDestination } from './types';
  * - planejado = está numa viagem ainda não concluída.
  * Serve ao mapa-múndi e à regra "só avalia quem foi" (destino ou atividade de viagem concluída).
  */
+export interface VisitedCityTrip {
+  id: number;
+  name: string;
+  startDate: string | null;
+}
+
+export interface VisitedCity {
+  name: string;
+  catalogId: number | null;
+  photoUrl: string | null;
+  trips: VisitedCityTrip[];
+}
+
 export interface TravelHistory {
   loading: boolean;
   visitedCountries: Set<string>;
   plannedCountries: Set<string>;
+  /** Cidades/destinos visitados agrupados por código ISO alfa-3 do país (ex.: "USA"). */
+  visitedCitiesByCountry: Map<string, VisitedCity[]>;
   visitedPlaceIds: Set<number>;
   visitedActivityIds: Set<number>;
   visitedPlaceNames: Set<string>;
@@ -68,6 +83,7 @@ export function buildHistory(
   const h: Omit<TravelHistory, 'loading'> = {
     visitedCountries: new Set(),
     plannedCountries: new Set(),
+    visitedCitiesByCountry: new Map(),
     visitedPlaceIds: new Set(),
     visitedActivityIds: new Set(),
     visitedPlaceNames: new Set(),
@@ -75,6 +91,7 @@ export function buildHistory(
     completedDestinations: [],
     completedActivities: [],
   };
+  const citiesIndex = new Map<string, Map<string, VisitedCity>>();
   trips.forEach((t, i) => {
     const done = t.status === 'COMPLETED';
     for (const d of destinationsByTrip[i] ?? []) {
@@ -83,9 +100,35 @@ export function buildHistory(
       if (done) {
         h.completedDestinations.push(d);
         if (d.catalogId != null) h.visitedPlaceIds.add(d.catalogId);
-        h.visitedPlaceNames.add(norm(d.name));
+        const cityKey = norm(d.name);
+        h.visitedPlaceNames.add(cityKey);
+        if (a3 && cityKey) {
+          let byCity = citiesIndex.get(a3);
+          if (!byCity) {
+            byCity = new Map();
+            citiesIndex.set(a3, byCity);
+          }
+          const existing = byCity.get(cityKey);
+          const tripRef: VisitedCityTrip = { id: t.id, name: t.name, startDate: d.arrivalDate ?? t.startDate };
+          if (existing) {
+            if (existing.catalogId == null && d.catalogId != null) existing.catalogId = d.catalogId;
+            if (!existing.photoUrl && d.photoUrl) existing.photoUrl = d.photoUrl;
+            if (!existing.trips.some((tr) => tr.id === t.id)) existing.trips.push(tripRef);
+          } else {
+            byCity.set(cityKey, {
+              name: d.name.trim(),
+              catalogId: d.catalogId,
+              photoUrl: d.photoUrl,
+              trips: [tripRef],
+            });
+          }
+        }
       }
     }
+  });
+  citiesIndex.forEach((byCity, a3) => {
+    const list = [...byCity.values()].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+    h.visitedCitiesByCountry.set(a3, list);
   });
   const completedIds = new Set(trips.filter((t) => t.status === 'COMPLETED').map((t) => t.id));
   for (const { tripId, activities } of completedActivities) {
