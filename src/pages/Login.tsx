@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { Compass, GoogleLogo } from '@phosphor-icons/react';
+import { GoogleLogo } from '@phosphor-icons/react';
 import { consumeExpiredNotice, useAuth } from '../lib/auth';
 import { Alert, Button } from '../components/ui';
 
@@ -43,7 +43,7 @@ export function Login() {
       <div className="login-card">
         <span className="brand" style={{ cursor: 'default' }}>
           <span className="brand-mark">
-            <Compass weight="fill" size={24} aria-hidden />
+            <img src="/logo-mark.png" alt="" width={40} height={40} aria-hidden />
           </span>
           <span className="type-headline-sm">ViajaJunto</span>
         </span>

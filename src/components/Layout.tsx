@@ -2,7 +2,7 @@ import { Suspense, useEffect, useRef } from 'react';
 import { ErrorBoundary } from './ErrorBoundary';
 import { QuickSearch } from './QuickSearch';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { AirplaneTilt, Compass, GlobeHemisphereWest, UserCircle } from '@phosphor-icons/react';
+import { AirplaneTilt, GlobeHemisphereWest, UserCircle } from '@phosphor-icons/react';
 import { useAuth } from '../lib/auth';
 import { useMe } from '../lib/queries';
 import { Avatar, RouteLoading } from './ui';
@@ -56,7 +56,7 @@ export function Layout() {
         <div className="container">
           <Link className="brand" to="/" aria-label="ViajaJunto, ir para o início">
             <span className="brand-mark">
-              <Compass weight="fill" size={24} aria-hidden />
+              <img src="/logo-mark.png" alt="" width={40} height={40} aria-hidden />
             </span>
             <span className="type-headline-sm">ViajaJunto</span>
           </Link>

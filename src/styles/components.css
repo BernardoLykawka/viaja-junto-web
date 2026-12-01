@@ -31,7 +31,8 @@ button { font: inherit; color: inherit; }
 .app-bar { background: var(--color-surface); color: var(--color-on-surface); height: 72px; position: sticky; top: 0; z-index: 20; }
 .app-bar .container { height: 100%; display: flex; align-items: center; gap: var(--spacing-xl); }
 .brand { display: flex; align-items: center; gap: var(--spacing-sm-plus); color: var(--color-tertiary); text-decoration: none; }
-.brand-mark { width: 40px; height: 40px; border-radius: var(--radius-full); background: var(--color-success-container); display: grid; place-items: center; }
+.brand-mark { width: 46px; height: 46px; border-radius: var(--radius-full); background: var(--color-success-container); display: grid; place-items: center; overflow: hidden; flex: none; padding: 3px; }
+.brand-mark img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .brand-mark .ph-fill { font-size: 24px; color: var(--color-primary-strong); }
 .brand-tagline { display: block; color: var(--color-on-surface-variant); margin-top: -2px; }
 .top-nav { display: flex; gap: var(--spacing-xl); margin-left: var(--spacing-4xl); }
