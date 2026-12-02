@@ -245,6 +245,7 @@ function SearchBar({ places, onSubmit }: { places: Place[]; onSubmit: (d: TripDr
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const [online, setOnline] = useState<PlaceSuggestion[]>([]);
+  const [pickedSuggestion, setPickedSuggestion] = useState<PlaceSuggestion | null>(null);
   const fieldRef = useRef<HTMLDivElement>(null);
   const listId = useId();
 
@@ -284,6 +285,7 @@ function SearchBar({ places, onSubmit }: { places: Place[]; onSubmit: (d: TripDr
 
   const pick = (item: PlaceSuggestion) => {
     setWhere(item.label);
+    setPickedSuggestion(item);
     setOpen(false);
     setActive(-1);
   };
@@ -312,14 +314,16 @@ function SearchBar({ places, onSubmit }: { places: Place[]; onSubmit: (d: TripDr
     const place = matchPlace(places, where);
     const raw = where.trim();
     const parts = raw.split(',').map((s) => s.trim()).filter(Boolean);
-    const cityName = place ? place.name : parts[0] ?? '';
-    const countryName = !place && parts.length > 1 ? parts[parts.length - 1] : null;
+    const matchedOnline = pickedSuggestion && pickedSuggestion.label === raw ? pickedSuggestion : null;
+    const cityName = place ? place.name : (matchedOnline?.name ?? parts[0] ?? '');
+    const countryName = !place ? (matchedOnline?.countryName ?? (parts.length > 1 ? parts[parts.length - 1] : null)) : null;
+    const isoCode = !place ? (matchedOnline?.countryCode ?? null) : null;
     onSubmit({
       name: cityName ? `Viagem para ${cityName}` : '',
       start,
       end,
       place: place ?? undefined,
-      customPlace: !place && cityName ? { name: cityName, country: countryName } : undefined,
+      customPlace: !place && cityName ? { name: cityName, country: countryName, isoCode } : undefined,
     });
   };
 

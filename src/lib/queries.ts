@@ -103,7 +103,11 @@ export function useCreateTrip() {
       if (place) await api(`/trips/${created.id}/destinations`, { method: 'POST', body: place });
       return created;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['trips'] }),
+    onSuccess: (created) =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: ['trips'] }),
+        qc.invalidateQueries({ queryKey: ['destinations', created.id] }),
+      ]),
   });
 }
 

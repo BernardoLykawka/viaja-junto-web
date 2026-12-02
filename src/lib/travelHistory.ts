@@ -61,13 +61,14 @@ export function useTravelHistory(): TravelHistory {
   });
 
   const loading = trips.isLoading || destinations.some((q) => q.isLoading) || activities.some((q) => q.isLoading);
+  const statusKey = list.map((t) => `${t.id}:${t.status}`).join();
   const destKey = destinations.map((q) => q.dataUpdatedAt).join();
   const actKey = activities.map((q) => q.dataUpdatedAt).join();
 
   return useMemo(
     () => ({ loading, ...buildHistory(list, list.map((_, i) => destinations[i]?.data ?? []), completed.map((t, i) => ({ tripId: t.id, activities: activities[i]?.data ?? [] }))) }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [loading, trips.dataUpdatedAt, destKey, actKey],
+    [loading, trips.dataUpdatedAt, statusKey, destKey, actKey],
   );
 }
 

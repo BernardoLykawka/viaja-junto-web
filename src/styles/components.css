@@ -127,6 +127,9 @@ body.discovery .app-bar { position: absolute; left: 0; right: 0; background: tra
 .button-pill .pill-icon { width: 40px; height: 40px; border-radius: var(--radius-full); background: var(--color-surface); color: var(--color-primary-strong); display: grid; place-items: center; }
 .button-pill-light { background: var(--color-surface); color: var(--color-primary-strong); height: 44px; padding: 0 var(--spacing-md) 0 var(--spacing-md-plus); }
 .button-pill-light:hover { background: var(--color-success-container); }
+.button-pill-complete { background: var(--color-success-container); color: var(--color-tertiary); height: 44px; padding: 0 var(--spacing-md) 0 var(--spacing-md-plus); gap: var(--spacing-sm); }
+.button-pill-complete:hover { background: var(--color-surface); }
+.button-pill-complete:disabled { opacity: .65; cursor: progress; }
 .link-button { display: inline-flex; align-items: center; gap: var(--spacing-sm); background: none; border: 0; padding: var(--spacing-sm) 0; color: var(--color-primary-strong); cursor: pointer; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--color-secondary); }
 .floating-card { text-decoration: none; color: inherit; position: absolute; top: 120px; right: var(--spacing-3xl); width: 232px; background: var(--color-surface); border-radius: var(--radius-lg); padding: var(--spacing-md); box-shadow: var(--shadow-xl); display: grid; gap: var(--spacing-sm); }
 .floating-card .top { display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-sm); }

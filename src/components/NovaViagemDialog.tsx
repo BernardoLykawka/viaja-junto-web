@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { errorMessage, fieldErrors } from '../lib/api';
+import { toAlpha3 } from '../lib/countries';
 import { useCreateTrip } from '../lib/queries';
 import { Alert, Button, Dialog, Field } from './ui';
 import type { Place } from '../lib/types';
@@ -12,7 +13,7 @@ export interface TripDraft {
   /** Destino do catálogo escolhido na busca: entra no roteiro assim que a viagem é criada. */
   place?: Place;
   /** Cidade escolhida no autocomplete online ou digitada livremente: também já entra como primeiro destino. */
-  customPlace?: { name: string; country?: string | null };
+  customPlace?: { name: string; country?: string | null; isoCode?: string | null };
 }
 
 export function NovaViagemDialog({ open, onClose, draft }: { open: boolean; onClose: () => void; draft?: TripDraft }) {
@@ -47,6 +48,7 @@ export function NovaViagemDialog({ open, onClose, draft }: { open: boolean; onCl
             destinoCatalogoId: null,
             nome: draft.customPlace.name,
             pais: draft.customPlace.country || null,
+            codigoPaisIso: toAlpha3(draft.customPlace.isoCode, draft.customPlace.country),
             dataChegada: start || null,
             dataSaida: end || null,
           }

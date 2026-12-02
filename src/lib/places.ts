@@ -38,6 +38,8 @@ export interface PlaceSuggestion {
   name: string;
   subtitle: string;
   label: string;
+  countryName: string;
+  countryCode: string | null;
   photoUrl: string | null;
   catalogPlace?: Place;
 }
@@ -81,6 +83,8 @@ export function parsePhotonCities(features: PhotonFeature[], limit = 5): PlaceSu
       name,
       subtitle,
       label: `${name}, ${country}`,
+      countryName: country,
+      countryCode: alpha3,
       photoUrl: null,
     });
     if (out.length >= limit) break;
@@ -124,6 +128,8 @@ export function mergePlaceSuggestions(catalog: Place[], online: PlaceSuggestion[
       name: p.name,
       subtitle: p.country,
       label: placeLabel(p),
+      countryName: p.country,
+      countryCode: toAlpha3(p.isoCode, p.country),
       photoUrl: p.photoUrl,
       catalogPlace: p,
     });

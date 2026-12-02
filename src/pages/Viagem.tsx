@@ -1,9 +1,9 @@
 import { useRef, useState, type KeyboardEvent } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, CalendarBlank, Check, CloudSun, LinkSimple, MapPin, PencilSimple, Receipt, Trash, UsersThree, Wallet, MapTrifold } from '@phosphor-icons/react';
+import { ArrowLeft, CalendarBlank, Check, CloudSun, FlagCheckered, LinkSimple, MapPin, PencilSimple, Receipt, Trash, UsersThree, Wallet, MapTrifold } from '@phosphor-icons/react';
 import { errorMessage, ApiError } from '../lib/api';
 import { dateRange } from '../lib/format';
-import { useMe, useTrip, useTripMutations } from '../lib/queries';
+import { useMe, useTrip, useTripMutations, useUpdateTrip } from '../lib/queries';
 import { Alert, AvatarStack, Button, EmptyState, Skeleton, StatusBadge } from '../components/ui';
 import { Roteiro } from '../components/Roteiro';
 import { OrcamentoTab } from '../components/OrcamentoTab';
@@ -32,6 +32,7 @@ export function Viagem() {
   const me = useMe();
   const { data: trip, isLoading, error } = useTrip(tripId);
   const mut = useTripMutations(tripId);
+  const updateTrip = useUpdateTrip(tripId);
   const [copied, setCopied] = useState(false);
   const [editing, setEditing] = useState(false);
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -76,6 +77,17 @@ export function Viagem() {
     }
   }
 
+  function completeTrip() {
+    if (!trip || trip.status === 'COMPLETED') return;
+    updateTrip.mutate({
+      name: trip.name,
+      description: trip.description,
+      startDate: trip.startDate,
+      endDate: trip.endDate,
+      status: 'COMPLETED',
+    });
+  }
+
   return (
     <div className="container page-work" data-can-edit={canEdit}>
       <Link to="/viagens" className="back type-label-md"><ArrowLeft size={20} aria-hidden /> Minhas viagens</Link>
@@ -91,8 +103,19 @@ export function Viagem() {
           {trip.description && <p className="type-body-md" style={{ marginTop: 'var(--spacing-sm-plus)', color: 'var(--color-neutral)' }}>{trip.description}</p>}
         </div>
         <div className="hero-side">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-sm-plus)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-sm-plus)', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
             <AvatarStack people={tripPeople(trip).map((m) => m.user)} />
+            {canEdit && trip.status !== 'COMPLETED' && (
+              <button
+                type="button"
+                className="button-pill button-pill-complete type-label-md"
+                disabled={updateTrip.isPending}
+                onClick={completeTrip}
+              >
+                <FlagCheckered size={20} weight="fill" aria-hidden />
+                {updateTrip.isPending ? 'Concluindo…' : 'Concluir viagem'}
+              </button>
+            )}
             {canEdit && (
               <button type="button" className="button-pill button-pill-light type-label-md" onClick={() => setEditing(true)}>
                 <PencilSimple size={20} aria-hidden /> Editar
@@ -110,6 +133,12 @@ export function Viagem() {
           )}
         </div>
       </header>
+
+      {updateTrip.error && (
+        <div style={{ marginBottom: 'var(--spacing-md)' }}>
+          <Alert kind="error">{errorMessage(updateTrip.error, 'concluir esta viagem')}</Alert>
+        </div>
+      )}
 
       <div className="tabs" role="tablist" aria-label="Seções da viagem" onKeyDown={onTabKey}>
         {TABS.map((t) => (

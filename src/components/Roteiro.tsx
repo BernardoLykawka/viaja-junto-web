@@ -6,6 +6,7 @@ import { errorMessage, fieldErrors } from '../lib/api';
 import { dateLong, dateRange, dayHeading, duration, endTime, money, timeOf } from '../lib/format';
 import { ACTIVITY_STATUS_META, ACTIVITY_STATUSES } from '../lib/activityStatus';
 import { ACTIVITY_STATUS_TO_API } from '../lib/adapters';
+import { toAlpha3 } from '../lib/countries';
 import { useCatalogActivities, usePlaces, useTripActivities, useTripDestinations, useTripMutations } from '../lib/queries';
 import type { Activity, ActivityStatus, Trip, TripDestination } from '../lib/types';
 import { Alert, Button, Dialog, EmptyState, Field, Skeleton } from './ui';
@@ -225,7 +226,14 @@ function DestinationDialog({ tripId, open, onClose, editing = null, position = 0
       return;
     }
     addDestination.mutate(
-      { destinoCatalogoId: f.catalogId ? Number(f.catalogId) : null, nome: f.nome.trim(), pais: f.pais.trim() || null, dataChegada: f.dataChegada || null, dataSaida: f.dataSaida || null },
+      {
+        destinoCatalogoId: f.catalogId ? Number(f.catalogId) : null,
+        nome: f.nome.trim(),
+        pais: f.pais.trim() || null,
+        codigoPaisIso: f.catalogId ? null : toAlpha3(null, f.pais),
+        dataChegada: f.dataChegada || null,
+        dataSaida: f.dataSaida || null,
+      },
       { onSuccess: onClose },
     );
   }
