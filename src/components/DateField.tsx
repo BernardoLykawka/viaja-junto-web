@@ -177,7 +177,10 @@ export function DateField({
     setOpen(false);
   };
 
-  const canPickToday = !min || today >= min;
+  const todayYear = Number(today.slice(0, 4));
+  const todayMonth = Number(today.slice(5, 7)) - 1;
+  const showToday = view.year === todayYear && view.month === todayMonth && (!min || today >= min);
+  const showFooter = showToday || Boolean(value);
 
   return (
     <div
@@ -250,7 +253,7 @@ export function DateField({
 
           <div className="date-grid" role="grid" aria-label={`${MONTHS_PT[view.month]} de ${view.year}`}>
             {days.map((cell, idx) => {
-              if (!cell) return <span key={`empty-${idx}`} className="date-cell empty" aria-hidden />;
+              if (!cell) return <span key={`blank-${idx}`} className="date-cell date-cell-blank" aria-hidden />;
               const disabled = Boolean(min && cell.iso < min);
               const selected = cell.iso === value;
               const isToday = cell.iso === today;
@@ -279,30 +282,32 @@ export function DateField({
             })}
           </div>
 
-          <div className="date-popover-foot">
-            {canPickToday && (
-              <button
-                type="button"
-                className="date-foot-btn type-label-sm"
-                onClick={() => pickDay(today)}
-              >
-                Hoje
-              </button>
-            )}
-            {value && (
-              <button
-                type="button"
-                className="date-foot-btn muted type-label-sm"
-                onClick={() => {
-                  onChange('');
-                  setText('');
-                  setOpen(false);
-                }}
-              >
-                Limpar
-              </button>
-            )}
-          </div>
+          {showFooter && (
+            <div className="date-popover-foot">
+              {showToday ? (
+                <button
+                  type="button"
+                  className="date-foot-btn type-label-sm"
+                  onClick={() => pickDay(today)}
+                >
+                  Hoje
+                </button>
+              ) : <span />}
+              {value && (
+                <button
+                  type="button"
+                  className="date-foot-btn muted type-label-sm"
+                  onClick={() => {
+                    onChange('');
+                    setText('');
+                    setOpen(false);
+                  }}
+                >
+                  Limpar
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>

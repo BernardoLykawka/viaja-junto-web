@@ -11,6 +11,8 @@ export interface TripDraft {
   end?: string;
   /** Destino do catálogo escolhido na busca: entra no roteiro assim que a viagem é criada. */
   place?: Place;
+  /** Cidade escolhida no autocomplete online ou digitada livremente: também já entra como primeiro destino. */
+  customPlace?: { name: string; country?: string | null };
 }
 
 export function NovaViagemDialog({ open, onClose, draft }: { open: boolean; onClose: () => void; draft?: TripDraft }) {
@@ -38,10 +40,21 @@ export function NovaViagemDialog({ open, onClose, draft }: { open: boolean; onCl
   function submit(e: FormEvent) {
     e.preventDefault();
     if (dateOrder) return;
+    const initialPlace = draft?.place
+      ? { destinoCatalogoId: draft.place.id, nome: draft.place.name, dataChegada: start || null, dataSaida: end || null }
+      : draft?.customPlace?.name
+        ? {
+            destinoCatalogoId: null,
+            nome: draft.customPlace.name,
+            pais: draft.customPlace.country || null,
+            dataChegada: start || null,
+            dataSaida: end || null,
+          }
+        : undefined;
     create.mutate(
       {
         trip: { nome: name.trim(), dataInicio: start || null, dataFim: end || null, orcamentoTotal: budget ? Number(budget) : null },
-        place: draft?.place ? { destinoCatalogoId: draft.place.id, nome: draft.place.name, dataChegada: start || null, dataSaida: end || null } : undefined,
+        place: initialPlace,
       },
       {
         onSuccess: (trip) => {
@@ -70,7 +83,12 @@ export function NovaViagemDialog({ open, onClose, draft }: { open: boolean; onCl
         <Field label="Orçamento total (R$)" htmlFor="nv-orc" helper="Opcional. Você pode ajustar depois na aba Orçamento." error={errs.orcamentoTotal}>
           <input id="nv-orc" type="number" inputMode="decimal" min={0} step="0.01" value={budget} onChange={(e) => setBudget(e.target.value)} />
         </Field>
-        {draft?.place && <Alert kind="info">{draft.place.name} já entra no roteiro como primeiro destino.</Alert>}
+        {(draft?.place || draft?.customPlace?.name) && (
+          <Alert kind="info">
+            {draft.place ? draft.place.name : draft.customPlace?.name}
+            {!draft.place && draft.customPlace?.country ? `, ${draft.customPlace.country}` : ''} já entra no roteiro como primeiro destino.
+          </Alert>
+        )}
         <div className="form-actions">
           <Button variant="secondary" onClick={onClose}>Cancelar</Button>
           <Button type="submit" busy={create.isPending} disabled={name.trim().length < 2}>Criar viagem</Button>

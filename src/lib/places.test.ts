@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { filterPlaces, matchPlace, placeLabel } from './places';
+import { filterPlaces, matchPlace, mergePlaceSuggestions, parsePhotonCities, placeLabel } from './places';
 import type { Place } from './types';
 
 const place = (id: number, name: string, city: string | null, country: string): Place => ({
@@ -33,6 +33,26 @@ describe('filterPlaces', () => {
 
   it('retorna todas até o limite quando a busca está vazia', () => {
     expect(filterPlaces(places, '', 2).map((p) => p.id)).toEqual([2, 3]);
+  });
+});
+
+describe('Photon online suggestions', () => {
+  it('traduz países, inclui estado quando relevante e evita duplicatas com o catálogo', () => {
+    const parsed = parsePhotonCities([
+      { properties: { osm_id: 1, name: 'Rio de Janeiro', state: 'Rio de Janeiro', country: 'Brasil', countrycode: 'BR' } },
+      { properties: { osm_id: 2, name: 'Gramado', state: 'Rio Grande do Sul', country: 'Brasil', countrycode: 'BR' } },
+      { properties: { osm_id: 3, name: 'Gramado', state: 'Rio Grande do Sul', country: 'Brasil', countrycode: 'BR' } },
+      { properties: { osm_id: 4, name: 'Lisboa', country: 'Portugal', countrycode: 'PT' } },
+    ]);
+    expect(parsed.map((p) => `${p.name} (${p.subtitle})`)).toEqual([
+      'Rio de Janeiro (Brasil)',
+      'Gramado (Rio Grande do Sul, Brasil)',
+      'Lisboa (Portugal)',
+    ]);
+
+    const merged = mergePlaceSuggestions([places[0]!], parsed);
+    expect(merged.map((m) => m.name)).toEqual(['Rio de Janeiro', 'Gramado', 'Lisboa']);
+    expect(merged[0]?.catalogPlace?.id).toBe(2);
   });
 });
 

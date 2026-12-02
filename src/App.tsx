@@ -20,6 +20,8 @@ const Destino = page(() => import('./pages/Destino'), 'Destino');
 const Convite = page(() => import('./pages/Convite'), 'Convite');
 const Atividade = page(() => import('./pages/Atividade'), 'Atividade');
 const NaoEncontrada = page(() => import('./pages/NaoEncontrada'), 'NaoEncontrada');
+const Termos = lazy(() => import('./pages/Legal').then((m) => ({ default: m.Termos })));
+const Privacidade = lazy(() => import('./pages/Legal').then((m) => ({ default: m.Privacidade })));
 
 const Loading = RouteLoading;
 
@@ -62,6 +64,8 @@ export function App() {
           <Route path="/destinos/:id" element={<Destino />} />
           <Route path="/destinos/:id/atividades/:activityId" element={<Atividade />} />
           <Route path="/atividades/:activityId" element={<Atividade />} />
+          <Route path="/termos" element={<Termos />} />
+          <Route path="/privacidade" element={<Privacidade />} />
           {/* Do usuário: exigem login com Google. */}
           <Route path="/viagens" element={<Protected><MinhasViagens /></Protected>} />
           <Route path="/viagens/:id" element={<Protected><Viagem /></Protected>} />

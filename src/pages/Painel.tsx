@@ -12,7 +12,7 @@ import { TripCard } from '../components/TripCard';
 import { CatalogActivityCard } from '../components/CatalogActivityCard';
 import { CategoryBadge } from '../components/CategoryBadge';
 import type { Place, Trip } from '../lib/types';
-import { filterPlaces, matchPlace, placeLabel } from '../lib/places';
+import { filterPlaces, matchPlace, mergePlaceSuggestions, searchOnlineCities, type PlaceSuggestion } from '../lib/places';
 import { Alert, AvatarStack, Button, EmptyState, Skeleton } from '../components/ui';
 import { Carousel, PhotoCard, RatingPill } from '../components/PhotoCard';
 import { NovaViagemDialog, type TripDraft } from '../components/NovaViagemDialog';
@@ -50,7 +50,7 @@ export function Painel() {
   const openDialog = (draft?: TripDraft) => (authed ? setDialog({ open: true, draft }) : navigate('/entrar', { state: { from: '/' } }));
 
   const companions = new Set(list.flatMap((t) => tripPeople(t).map((m) => m.user.id)).filter((id) => id !== me.data?.id)).size;
-  const ongoing = list.filter((t) => t.status !== 'COMPLETED').length;
+  const totalTrips = list.length;
   const tripsError = trips.error ?? top.error;
 
   return (
@@ -121,11 +121,11 @@ export function Painel() {
         ) : (
         <div className="band">
           <div className="band-left">
-            <NextTripBanner trip={next} loading={trips.isLoading} />
+            <NextTripBanner trip={next} hasHistory={totalTrips > 0} loading={trips.isLoading} />
             <section className="stats-strip" aria-label="Seus números">
-              <Stat icon={AirplaneTilt} tone="" value={ongoing} label="viagens" loading={trips.isLoading} />
-              <Stat icon={Globe} tone="warm" value={history.visitedCountries.size} label="países visitados" loading={history.loading} />
-              <Stat icon={UsersThree} tone="cool" value={companions} label="companheiros" loading={trips.isLoading} />
+              <Stat icon={AirplaneTilt} tone="" value={totalTrips} label={totalTrips === 1 ? 'viagem' : 'viagens'} loading={trips.isLoading} />
+              <Stat icon={Globe} tone="warm" value={history.visitedCountries.size} label={history.visitedCountries.size === 1 ? 'país visitado' : 'países visitados'} loading={history.loading} />
+              <Stat icon={UsersThree} tone="cool" value={companions} label={companions === 1 ? 'companheiro' : 'companheiros'} loading={trips.isLoading} />
             </section>
           </div>
 
@@ -200,13 +200,15 @@ export function Painel() {
   );
 }
 
-function NextTripBanner({ trip, loading }: { trip?: Trip; loading: boolean }) {
+function NextTripBanner({ trip, hasHistory, loading }: { trip?: Trip; hasHistory: boolean; loading: boolean }) {
   if (loading) return <Skeleton style={{ height: 200, borderRadius: 'var(--radius-xl)' }} />;
   if (!trip) {
     return (
       <div className="promo-banner">
-        <span className="promo-badge type-label-sm">Comece agora</span>
-        <h2 className="type-headline-md">Sua primeira viagem começa com um destino</h2>
+        <span className="promo-badge type-label-sm">{hasHistory ? 'Próximo destino' : 'Comece agora'}</span>
+        <h2 className="type-headline-md">
+          {hasHistory ? 'Qual será a sua próxima viagem?' : 'Sua primeira viagem começa com um destino'}
+        </h2>
         <Link to="/descobrir" className="button-pill button-pill-light type-label-lg">Explorar destinos <CaretRight size={20} aria-hidden /></Link>
       </div>
     );
@@ -242,10 +244,33 @@ function SearchBar({ places, onSubmit }: { places: Place[]; onSubmit: (d: TripDr
   const [end, setEnd] = useState('');
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
+  const [online, setOnline] = useState<PlaceSuggestion[]>([]);
   const fieldRef = useRef<HTMLDivElement>(null);
   const listId = useId();
 
-  const suggestions = useMemo(() => filterPlaces(places, where, 6), [places, where]);
+  useEffect(() => {
+    const q = where.trim();
+    if (!open || q.length < 2) {
+      setOnline([]);
+      return;
+    }
+    const ctrl = new AbortController();
+    const timer = window.setTimeout(() => {
+      void searchOnlineCities(q, ctrl.signal, 5).then((res) => {
+        if (!ctrl.signal.aborted) setOnline(res);
+      });
+    }, 220);
+    return () => {
+      window.clearTimeout(timer);
+      ctrl.abort();
+    };
+  }, [where, open]);
+
+  const catalogMatches = useMemo(() => filterPlaces(places, where, 6), [places, where]);
+  const suggestions = useMemo(
+    () => mergePlaceSuggestions(catalogMatches, where.trim().length >= 2 ? online : [], 6),
+    [catalogMatches, online, where],
+  );
   const showList = open && (suggestions.length > 0 || where.trim().length > 0);
 
   useEffect(() => {
@@ -257,8 +282,8 @@ function SearchBar({ places, onSubmit }: { places: Place[]; onSubmit: (d: TripDr
     return () => document.removeEventListener('pointerdown', onOutside);
   }, [open]);
 
-  const pick = (p: Place) => {
-    setWhere(placeLabel(p));
+  const pick = (item: PlaceSuggestion) => {
+    setWhere(item.label);
     setOpen(false);
     setActive(-1);
   };
@@ -285,8 +310,17 @@ function SearchBar({ places, onSubmit }: { places: Place[]; onSubmit: (d: TripDr
     e.preventDefault();
     setOpen(false);
     const place = matchPlace(places, where);
-    const name = place ? place.name : where.trim();
-    onSubmit({ name: name ? `Viagem para ${name}` : '', start, end, place: place ?? undefined });
+    const raw = where.trim();
+    const parts = raw.split(',').map((s) => s.trim()).filter(Boolean);
+    const cityName = place ? place.name : parts[0] ?? '';
+    const countryName = !place && parts.length > 1 ? parts[parts.length - 1] : null;
+    onSubmit({
+      name: cityName ? `Viagem para ${cityName}` : '',
+      start,
+      end,
+      place: place ?? undefined,
+      customPlace: !place && cityName ? { name: cityName, country: countryName } : undefined,
+    });
   };
 
   return (
@@ -297,7 +331,7 @@ function SearchBar({ places, onSubmit }: { places: Place[]; onSubmit: (d: TripDr
           <span className="field-icon"><MapPin size={20} aria-hidden /></span>
           <span className="field-text">
             <span className="type-label-md">Para onde?</span>
-            {/* Autocomplete no tema do mapa: escolher uma sugestão já coloca o destino no roteiro da viagem nova. */}
+            {/* Autocomplete: catálogo do ViajaJunto + busca online de cidades (Photon / OpenStreetMap). */}
             <input
               className="bare type-body-sm"
               placeholder="Cidade ou país"
@@ -306,7 +340,7 @@ function SearchBar({ places, onSubmit }: { places: Place[]; onSubmit: (d: TripDr
               aria-expanded={showList}
               aria-controls={listId}
               aria-autocomplete="list"
-              aria-activedescendant={active >= 0 && suggestions[active] ? `${listId}-${suggestions[active]!.id}` : undefined}
+              aria-activedescendant={active >= 0 && suggestions[active] ? `${listId}-${suggestions[active]!.key}` : undefined}
               value={where}
               onFocus={() => setOpen(true)}
               onChange={(e) => {
@@ -330,29 +364,29 @@ function SearchBar({ places, onSubmit }: { places: Place[]; onSubmit: (d: TripDr
                 role="listbox"
                 onMouseMove={active >= 0 ? () => setActive(-1) : undefined}
               >
-                {suggestions.map((p, idx) => (
-                  <li key={p.id} role="presentation">
+                {suggestions.map((item, idx) => (
+                  <li key={item.key} role="presentation">
                     <button
                       type="button"
-                      id={`${listId}-${p.id}`}
+                      id={`${listId}-${item.key}`}
                       role="option"
                       aria-selected={idx === active}
                       className={`place-option${idx === active ? ' active' : ''}`}
                       onPointerDown={(e) => {
                         e.preventDefault();
-                        pick(p);
+                        pick(item);
                       }}
                     >
-                      {p.photoUrl ? (
-                        <img src={sizedPhoto(p.photoUrl, 96) ?? p.photoUrl} alt="" width={36} height={36} className="place-option-thumb" />
+                      {item.photoUrl ? (
+                        <img src={sizedPhoto(item.photoUrl, 96) ?? item.photoUrl} alt="" width={36} height={36} className="place-option-thumb" />
                       ) : (
                         <span className="place-option-thumb fallback" aria-hidden>
                           <MapPin size={16} weight="fill" />
                         </span>
                       )}
                       <span className="place-option-text">
-                        <span className="type-label-md place-option-name">{p.name}</span>
-                        <span className="type-body-sm muted">{p.country}</span>
+                        <span className="type-label-md place-option-name">{item.name}</span>
+                        <span className="type-body-sm muted">{item.subtitle}</span>
                       </span>
                     </button>
                   </li>

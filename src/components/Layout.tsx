@@ -90,6 +90,43 @@ export function Layout() {
           </Suspense>
         </ErrorBoundary>
       </main>
+      <footer className="app-footer">
+        <div className="container">
+          <div className="footer-top">
+            <div className="footer-brand">
+              <Link className="brand" to="/" aria-label="ViajaJunto, ir para o início">
+                <span className="brand-mark">
+                  <img src="/logo-mark.png" alt="" width={40} height={40} aria-hidden />
+                </span>
+                <span className="type-headline-sm">ViajaJunto</span>
+              </Link>
+              <p className="type-body-sm muted">
+                Planeje roteiros, controle o orçamento e divida despesas com quem vai junto.
+              </p>
+            </div>
+            <nav className="footer-col" aria-label="Navegação do rodapé">
+              <p className="type-label-sm muted">Explorar</p>
+              <Link to="/" className="type-body-sm">Início</Link>
+              <Link to="/descobrir" className="type-body-sm">Descobrir destinos</Link>
+              <Link to="/viagens" className="type-body-sm">Minhas viagens</Link>
+            </nav>
+            <nav className="footer-col" aria-label="Links legais">
+              <p className="type-label-sm muted">Legal</p>
+              <Link to="/termos" className="type-body-sm">Termos de Serviço</Link>
+              <Link to="/privacidade" className="type-body-sm">Política de Privacidade</Link>
+              <a href="mailto:contato@viajajunto.com.br" className="type-body-sm">contato@viajajunto.com.br</a>
+            </nav>
+          </div>
+          <div className="footer-bottom type-body-sm muted">
+            <p>© {new Date().getFullYear()} ViajaJunto. Todos os direitos reservados.</p>
+            <div className="footer-legal-links">
+              <Link to="/termos">Termos de Serviço</Link>
+              <span aria-hidden>·</span>
+              <Link to="/privacidade">Privacidade</Link>
+            </div>
+          </div>
+        </div>
+      </footer>
       <nav className="bottom-nav type-label-sm" aria-label="Principal (celular)">
         <NavLink to="/viagens">
           <AirplaneTilt size={24} aria-hidden />
