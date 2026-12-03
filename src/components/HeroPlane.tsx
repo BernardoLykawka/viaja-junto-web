@@ -34,7 +34,7 @@ export function HeroPlane() {
   );
 }
 
-function usePrefersReducedMotion() {
+export function usePrefersReducedMotion() {
   const query = '(prefers-reduced-motion: reduce)';
   const [reduced, setReduced] = useState(() => typeof window !== 'undefined' && window.matchMedia?.(query).matches);
   useEffect(() => {

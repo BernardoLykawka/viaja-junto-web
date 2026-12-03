@@ -24,10 +24,10 @@ const json = async <T,>(url: string): Promise<T> => {
   return r.json() as Promise<T>;
 };
 
-/** Coordenadas da cidade (Open-Meteo Geocoding). Prefere o resultado do país certo quando ele é conhecido. */
-export function useGeocode(name: string | null | undefined, countryA3?: string | null) {
+/** Consulta de coordenadas da cidade (Open-Meteo Geocoding). Prefere o resultado do país certo quando ele é conhecido. */
+export function geocodeQuery(name: string | null | undefined, countryA3?: string | null) {
   const a2 = countryA3 ? countries.alpha3ToAlpha2(countryA3) ?? null : null;
-  return useQuery({
+  return {
     queryKey: ['geo', name, a2],
     enabled: !!name,
     staleTime: Infinity,
@@ -38,7 +38,12 @@ export function useGeocode(name: string | null | undefined, countryA3?: string |
       const best = (a2 && list.find((r) => r.country_code === a2)) || list[0];
       return best ? { name: best.name, lat: best.latitude, lon: best.longitude, countryCode: best.country_code ?? a2 } : null;
     },
-  });
+  };
+}
+
+/** Coordenadas da cidade (Open-Meteo Geocoding). */
+export function useGeocode(name: string | null | undefined, countryA3?: string | null) {
+  return useQuery(geocodeQuery(name, countryA3));
 }
 
 export interface WeatherDay {

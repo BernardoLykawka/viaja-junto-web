@@ -1,18 +1,18 @@
 import { useRef, useState, type KeyboardEvent } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, CalendarBlank, Check, CloudSun, FlagCheckered, LinkSimple, MapPin, PencilSimple, Receipt, Trash, UsersThree, Wallet, MapTrifold } from '@phosphor-icons/react';
+import { ArrowLeft, CloudSun, MapPin, Receipt, Trash, UsersThree, Wallet, MapTrifold } from '@phosphor-icons/react';
 import { errorMessage, ApiError } from '../lib/api';
-import { dateRange } from '../lib/format';
-import { useMe, useTrip, useTripMutations, useUpdateTrip } from '../lib/queries';
-import { Alert, AvatarStack, Button, EmptyState, Skeleton, StatusBadge } from '../components/ui';
+import { useMe, useTrip, useTripActivities, useTripDestinations, useTripMutations } from '../lib/queries';
+import { Alert, Button, ConfirmDialog, EmptyState, Skeleton } from '../components/ui';
 import { Roteiro } from '../components/Roteiro';
 import { OrcamentoTab } from '../components/OrcamentoTab';
-import { MembrosTab, ROLE_META } from '../components/MembrosTab';
+import { MembrosTab } from '../components/MembrosTab';
 import { EditarViagemDialog } from '../components/EditarViagemDialog';
+import { TripHeader } from '../components/TripHeader';
 import { MapaTab } from '../components/MapaTab';
 import { ClimaTab } from '../components/ClimaTab';
-import { inviteLink } from '../lib/invite';
-import { tripPeople } from '../lib/members';
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 const TABS = [
   { id: 'roteiro', label: 'Roteiro', icon: MapTrifold },
@@ -32,9 +32,11 @@ export function Viagem() {
   const me = useMe();
   const { data: trip, isLoading, error } = useTrip(tripId);
   const mut = useTripMutations(tripId);
-  const updateTrip = useUpdateTrip(tripId);
-  const [copied, setCopied] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  // Para o "tem certeza?" dizer o que vai junto (já estão em cache pelo roteiro).
+  const destCount = useTripDestinations(Number.isFinite(tripId) ? tripId : undefined).data?.length ?? 0;
+  const actCount = useTripActivities(tripId).data?.length ?? 0;
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   if (!Number.isFinite(tripId)) return <Navigate to="/viagens" replace />;
@@ -64,81 +66,13 @@ export function Viagem() {
   }
 
   const canEdit = trip.myRole === 'OWNER' || trip.myRole === 'EDITOR';
-  const RoleIcon = ROLE_META[trip.myRole].icon;
-
-  async function copyCode() {
-    if (!trip?.inviteCode) return;
-    try {
-      await navigator.clipboard.writeText(inviteLink(trip.id, trip.inviteCode));
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      /* sem permissão de área de transferência: o código continua visível na tela */
-    }
-  }
-
-  function completeTrip() {
-    if (!trip || trip.status === 'COMPLETED') return;
-    updateTrip.mutate({
-      name: trip.name,
-      description: trip.description,
-      startDate: trip.startDate,
-      endDate: trip.endDate,
-      status: 'COMPLETED',
-    });
-  }
 
   return (
     <div className="container page-work" data-can-edit={canEdit}>
       <Link to="/viagens" className="back type-label-md"><ArrowLeft size={20} aria-hidden /> Minhas viagens</Link>
 
-      <header className="hero-banner">
-        <div>
-          <StatusBadge status={trip.status} />
-          <h1 className="type-display" style={{ marginTop: 'var(--spacing-sm-plus)' }}>{trip.name}</h1>
-          <div className="hero-meta type-body-sm">
-            <span><CalendarBlank size={16} aria-hidden /> {dateRange(trip.startDate, trip.endDate)}</span>
-            <span><RoleIcon size={16} aria-hidden /> Você é {ROLE_META[trip.myRole].label.toLowerCase()}</span>
-          </div>
-          {trip.description && <p className="type-body-md" style={{ marginTop: 'var(--spacing-sm-plus)', color: 'var(--color-neutral)' }}>{trip.description}</p>}
-        </div>
-        <div className="hero-side">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-sm-plus)', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-            <AvatarStack people={tripPeople(trip).map((m) => m.user)} />
-            {canEdit && trip.status !== 'COMPLETED' && (
-              <button
-                type="button"
-                className="button-pill button-pill-complete type-label-md"
-                disabled={updateTrip.isPending}
-                onClick={completeTrip}
-              >
-                <FlagCheckered size={20} weight="fill" aria-hidden />
-                {updateTrip.isPending ? 'Concluindo…' : 'Concluir viagem'}
-              </button>
-            )}
-            {canEdit && (
-              <button type="button" className="button-pill button-pill-light type-label-md" onClick={() => setEditing(true)}>
-                <PencilSimple size={20} aria-hidden /> Editar
-              </button>
-            )}
-          </div>
-          {trip.myRole === 'OWNER' && trip.inviteCode && (
-            <div className="code-box">
-              <div><span className="type-label-sm" style={{ display: 'block' }}>Código de convite</span><span className="code">{trip.inviteCode}</span></div>
-              <button type="button" className="icon-button" aria-label={copied ? 'Link de convite copiado' : 'Copiar link de convite'} title="Copiar link de convite" onClick={copyCode} style={{ color: 'var(--color-on-primary)' }}>
-                {copied ? <Check size={20} aria-hidden /> : <LinkSimple size={20} aria-hidden />}
-              </button>
-              <span className="sr-only" role="status">{copied ? 'Link de convite copiado' : ''}</span>
-            </div>
-          )}
-        </div>
-      </header>
+      <TripHeader trip={trip} canEdit={canEdit} onEdit={() => setEditing(true)} />
 
-      {updateTrip.error && (
-        <div style={{ marginBottom: 'var(--spacing-md)' }}>
-          <Alert kind="error">{errorMessage(updateTrip.error, 'concluir esta viagem')}</Alert>
-        </div>
-      )}
 
       <div className="tabs" role="tablist" aria-label="Seções da viagem" onKeyDown={onTabKey}>
         {TABS.map((t) => (
@@ -167,12 +101,30 @@ export function Viagem() {
 
       {trip.myRole === 'OWNER' && (
         <div style={{ marginTop: 'var(--spacing-3xl)', display: 'flex', justifyContent: 'flex-end' }}>
-          {mut.removeTrip.error && <Alert kind="error">{errorMessage(mut.removeTrip.error, 'excluir esta viagem')}</Alert>}
-          <Button variant="danger" icon={Trash} busy={mut.removeTrip.isPending} onClick={() => window.confirm(`Excluir “${trip.name}”? Isso não pode ser desfeito.`) && mut.removeTrip.mutate(undefined, { onSuccess: () => navigate('/viagens', { replace: true }) })}>
+          <Button variant="danger" icon={Trash} onClick={() => { mut.removeTrip.reset(); setConfirmingDelete(true); }}>
             Excluir viagem
           </Button>
         </div>
       )}
+      <ConfirmDialog
+        open={confirmingDelete}
+        title="Excluir viagem?"
+        confirmLabel="Excluir viagem"
+        busy={mut.removeTrip.isPending}
+        error={mut.removeTrip.error ? errorMessage(mut.removeTrip.error, 'excluir esta viagem') : undefined}
+        onClose={() => setConfirmingDelete(false)}
+        onConfirm={() => mut.removeTrip.mutate(undefined, { onSuccess: () => navigate('/viagens', { replace: true }) })}
+      >
+        <p>
+          <strong>{trip.name}</strong> será apagada para todos os membros, junto com{' '}
+          {[
+            plural(destCount, 'destino', 'destinos'),
+            plural(actCount, 'atividade ou hospedagem', 'atividades e hospedagens'),
+            'o orçamento',
+          ].join(', ').replace(/, ([^,]*)$/, ' e $1')}.
+        </p>
+        <p className="muted" style={{ marginTop: 'var(--spacing-sm)' }}>Isso não pode ser desfeito.</p>
+      </ConfirmDialog>
     </div>
   );
 }

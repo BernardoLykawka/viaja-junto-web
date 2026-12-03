@@ -4,6 +4,8 @@ import { errorMessage, fieldErrors } from '../lib/api';
 import { toAlpha3 } from '../lib/countries';
 import { useCreateTrip } from '../lib/queries';
 import { Alert, Button, Dialog, Field } from './ui';
+import { DateField } from './DateField';
+import { TakeoffLoader } from './TakeoffLoader';
 import type { Place } from '../lib/types';
 
 export interface TripDraft {
@@ -23,6 +25,7 @@ export function NovaViagemDialog({ open, onClose, draft }: { open: boolean; onCl
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
   const [budget, setBudget] = useState('');
+  const [launching, setLaunching] = useState(false);
 
   useEffect(() => {
     if (open) {
@@ -53,17 +56,22 @@ export function NovaViagemDialog({ open, onClose, draft }: { open: boolean; onCl
             dataSaida: end || null,
           }
         : undefined;
-    create.mutate(
-      {
+    // A decolagem fica pelo menos um voo inteiro na tela, mesmo que a API responda antes.
+    setLaunching(true);
+    const minFlight = new Promise((r) => setTimeout(r, 2000));
+    Promise.all([
+      create.mutateAsync({
         trip: { nome: name.trim(), dataInicio: start || null, dataFim: end || null, orcamentoTotal: budget ? Number(budget) : null },
         place: initialPlace,
+      }),
+      minFlight,
+    ]).then(
+      ([trip]) => {
+        onClose();
+        navigate(`/viagens/${trip.id}`);
+        setLaunching(false);
       },
-      {
-        onSuccess: (trip) => {
-          onClose();
-          navigate(`/viagens/${trip.id}`);
-        },
-      },
+      () => setLaunching(false), // o erro aparece no formulário, que continua aberto
     );
   }
 
@@ -76,10 +84,10 @@ export function NovaViagemDialog({ open, onClose, draft }: { open: boolean; onCl
         </Field>
         <div className="form-row">
           <Field label="Ida" htmlFor="nv-ida" error={errs.dataInicio}>
-            <input id="nv-ida" type="date" value={start} onChange={(e) => setStart(e.target.value)} />
+            <DateField variant="form" id="nv-ida" label="Ida" value={start} onChange={(v) => { setStart(v); if (end && v && end < v) setEnd(''); }} rangeStart={start} rangeEnd={end} invalid={!!errs.dataInicio} describedBy="nv-ida-msg" />
           </Field>
           <Field label="Volta" htmlFor="nv-volta" error={dateOrder ?? errs.dataFim}>
-            <input id="nv-volta" type="date" value={end} min={start || undefined} onChange={(e) => setEnd(e.target.value)} />
+            <DateField variant="form" id="nv-volta" label="Volta" value={end} onChange={setEnd} min={start || undefined} rangeStart={start} rangeEnd={end} align="right" invalid={!!(dateOrder ?? errs.dataFim)} describedBy="nv-volta-msg" />
           </Field>
         </div>
         <Field label="Orçamento total (R$)" htmlFor="nv-orc" helper="Opcional. Você pode ajustar depois na aba Orçamento." error={errs.orcamentoTotal}>
@@ -96,6 +104,11 @@ export function NovaViagemDialog({ open, onClose, draft }: { open: boolean; onCl
           <Button type="submit" busy={create.isPending} disabled={name.trim().length < 2}>Criar viagem</Button>
         </div>
       </form>
+      <TakeoffLoader
+        open={launching}
+        title={`Preparando ${name.trim() || 'sua viagem'}`}
+        subtitle={draft?.place?.name ?? draft?.customPlace?.name ? `Destino: ${draft?.place?.name ?? draft?.customPlace?.name}` : undefined}
+      />
     </Dialog>
   );
 }

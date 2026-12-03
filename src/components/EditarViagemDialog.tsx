@@ -3,6 +3,7 @@ import { errorMessage, fieldErrors } from '../lib/api';
 import { useUpdateTrip } from '../lib/queries';
 import type { Trip, TripStatus } from '../lib/types';
 import { Alert, Button, Dialog, Field, STATUS_META } from './ui';
+import { DateField } from './DateField';
 
 export function EditarViagemDialog({ trip, open, onClose }: { trip: Trip; open: boolean; onClose: () => void }) {
   const update = useUpdateTrip(trip.id);
@@ -40,10 +41,10 @@ export function EditarViagemDialog({ trip, open, onClose }: { trip: Trip; open: 
         </Field>
         <div className="form-row">
           <Field label="Ida" htmlFor="ev-ida" error={errs.dataInicio}>
-            <input id="ev-ida" type="date" value={f.startDate} onChange={set('startDate')} />
+            <DateField variant="form" id="ev-ida" label="Ida" value={f.startDate} onChange={(v) => set('startDate')({ target: { value: v } })} rangeStart={f.startDate} rangeEnd={f.endDate} invalid={!!errs.dataInicio} describedBy="ev-ida-msg" />
           </Field>
           <Field label="Volta" htmlFor="ev-volta" error={badDates ?? errs.dataFim}>
-            <input id="ev-volta" type="date" min={f.startDate || undefined} value={f.endDate} onChange={set('endDate')} />
+            <DateField variant="form" id="ev-volta" label="Volta" value={f.endDate} onChange={(v) => set('endDate')({ target: { value: v } })} min={f.startDate || undefined} rangeStart={f.startDate} rangeEnd={f.endDate} align="right" invalid={!!(badDates ?? errs.dataFim)} describedBy="ev-volta-msg" />
           </Field>
         </div>
         <Field label="Situação" htmlFor="ev-status" error={errs.status}>

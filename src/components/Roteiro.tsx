@@ -1,27 +1,32 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowDown, ArrowUp, Bed, Compass, MapPin, MapTrifold, PencilSimple, Plus, Trash } from '@phosphor-icons/react';
-import { ACTIVITY_TYPES, categoryIcon, isLodging, nights, normalizeType, sameCity } from '../lib/activityTypes';
+import { ArrowDown, ArrowUp, Bed, Compass, MapPin, MapTrifold, PencilSimple, Plus, Star, Trash } from '@phosphor-icons/react';
+import { categoryIcon, isLodging, nights, normalizeType, sameCity } from '../lib/activityTypes';
 import { errorMessage, fieldErrors } from '../lib/api';
-import { dateLong, dateRange, dayHeading, duration, endTime, money, timeOf } from '../lib/format';
+import { dateLong, dateRange, dayHeading, duration, endTime, money, rating, timeOf } from '../lib/format';
 import { ACTIVITY_STATUS_META, ACTIVITY_STATUSES } from '../lib/activityStatus';
 import { ACTIVITY_STATUS_TO_API } from '../lib/adapters';
-import { toAlpha3 } from '../lib/countries';
-import { useCatalogActivities, usePlaces, useTripActivities, useTripDestinations, useTripMutations } from '../lib/queries';
+import { placeCategory } from '../lib/placeCategories';
+import { useAllCatalogActivities, usePlaces, useTripActivities, useTripDestinations, useTripMutations } from '../lib/queries';
 import type { Activity, ActivityStatus, Trip, TripDestination } from '../lib/types';
-import { Alert, Button, Dialog, EmptyState, Field, Skeleton } from './ui';
+import { Alert, Button, ConfirmDialog, Dialog, EmptyState, Field, Skeleton } from './ui';
+import { DateField } from './DateField';
 import { FadeImg } from './FadeImg';
+import { CatalogPicker, ReadOnlyFacts, type CatalogOption } from './CatalogPicker';
 
 export function Roteiro({ trip, canEdit }: { trip: Trip; canEdit: boolean }) {
   const destinations = useTripDestinations(trip.id);
   const activities = useTripActivities(trip.id);
   const mut = useTripMutations(trip.id);
   const [addingDestination, setAddingDestination] = useState(false);
+  // O que está para ser removido, à espera do "tem certeza?".
+  const [removing, setRemoving] = useState<{ kind: 'stop'; stop: TripDestination; count: number } | { kind: 'activity'; activity: Activity } | null>(null);
   const [editingDestination, setEditingDestination] = useState<TripDestination | null>(null);
   const [addingActivityTo, setAddingActivityTo] = useState<ActivityTarget | null>(null);
 
   const loading = destinations.isLoading || activities.isLoading;
-  const error = destinations.error ?? activities.error ?? mut.removeDestination.error ?? mut.removeActivity.error ?? mut.updateDestination.error;
+  const error = destinations.error ?? activities.error ?? mut.updateDestination.error;
+  const removeError = removing?.kind === 'stop' ? mut.removeDestination.error : removing?.kind === 'activity' ? mut.removeActivity.error : null;
   const stops = [...(destinations.data ?? [])].sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || (a.arrivalDate ?? '').localeCompare(b.arrivalDate ?? ''));
 
   return (
@@ -41,17 +46,38 @@ export function Roteiro({ trip, canEdit }: { trip: Trip; canEdit: boolean }) {
         <Stop key={s.id} index={i + 1} stop={s} activities={(activities.data ?? []).filter((a) => a.destinationId === s.id)} canEdit={canEdit}
           onAdd={(lodging) => setAddingActivityTo({ stop: s, lodging })}
           onEditActivity={(a) => setAddingActivityTo({ stop: s, lodging: isLodging(a.type), activity: a })}
-          onRemoveStop={() => window.confirm(`Remover “${s.name}” e as atividades dele do roteiro?`) && mut.removeDestination.mutate(s.id)}
+          onRemoveStop={() => { mut.removeDestination.reset(); setRemoving({ kind: 'stop', stop: s, count: (activities.data ?? []).filter((a) => a.destinationId === s.id).length }); }}
           onEditStop={() => setEditingDestination(s)}
           onMove={i > 0 || i < stops.length - 1 ? (dir) => mut.updateDestination.mutate({ id: s.id, body: { ordemVisita: i + 1 + dir } }) : undefined}
           isFirst={i === 0}
           isLast={i === stops.length - 1}
           moving={mut.updateDestination.isPending}
-          onRemoveActivity={(a) => window.confirm(`Remover “${a.name}”?`) && mut.removeActivity.mutate(a.id)} />
+          onRemoveActivity={(a) => { mut.removeActivity.reset(); setRemoving({ kind: 'activity', activity: a }); }} />
       ))}
-      <DestinationDialog tripId={trip.id} open={addingDestination} onClose={() => setAddingDestination(false)} />
+      <DestinationDialog tripId={trip.id} open={addingDestination} inTrip={stops.map((x) => x.catalogId)} onClose={() => setAddingDestination(false)} />
       <DestinationDialog tripId={trip.id} open={!!editingDestination} editing={editingDestination} position={editingDestination ? stops.findIndex((x) => x.id === editingDestination.id) + 1 : 0} total={stops.length} onClose={() => setEditingDestination(null)} />
       <ActivityDialog tripId={trip.id} target={addingActivityTo} onClose={() => setAddingActivityTo(null)} />
+      <ConfirmDialog
+        open={!!removing}
+        title={removing?.kind === 'stop' ? 'Remover destino?' : isLodging(removing?.activity.type) ? 'Remover hospedagem?' : 'Remover atividade?'}
+        confirmLabel="Remover"
+        busy={mut.removeDestination.isPending || mut.removeActivity.isPending}
+        error={removeError ? errorMessage(removeError, 'editar o roteiro desta viagem') : undefined}
+        onClose={() => setRemoving(null)}
+        onConfirm={() => {
+          if (removing?.kind === 'stop') mut.removeDestination.mutate(removing.stop.id, { onSuccess: () => setRemoving(null) });
+          else if (removing?.kind === 'activity') mut.removeActivity.mutate(removing.activity.id, { onSuccess: () => setRemoving(null) });
+        }}
+      >
+        {removing?.kind === 'stop' ? (
+          <p>
+            <strong>{removing.stop.name}</strong> sai do roteiro
+            {removing.count > 0 ? <> junto com {removing.count === 1 ? '1 atividade ou hospedagem' : `${removing.count} atividades e hospedagens`}</> : null}. Isso não pode ser desfeito.
+          </p>
+        ) : removing?.kind === 'activity' ? (
+          <p><strong>{removing.activity.name}</strong> sai do roteiro e o custo dela deixa de contar no orçamento.</p>
+        ) : null}
+      </ConfirmDialog>
     </section>
   );
 }
@@ -183,114 +209,118 @@ export function ActivityRow({ a, detail, time, lodging, remove }: { a: Activity;
   );
 }
 
-const CUSTOM = '';
-
-/** Destino do catálogo (o backend completa país, foto e descrição pelo destinoCatalogoId) ou um lugar livre. */
-function DestinationDialog({ tripId, open, onClose, editing = null, position = 0, total = 0 }: { tripId: number; open: boolean; onClose: () => void; editing?: TripDestination | null; position?: number; total?: number }) {
+/** Destino do roteiro: sempre do catálogo (o backend completa país, foto e descrição pelo destinoCatalogoId). */
+function DestinationDialog({ tripId, open, onClose, editing = null, position = 0, total = 0, inTrip = [] }: { tripId: number; open: boolean; onClose: () => void; editing?: TripDestination | null; position?: number; total?: number; inTrip?: (number | null)[] }) {
   const { addDestination, updateDestination } = useTripMutations(tripId);
   const mutation = editing ? updateDestination : addDestination;
   const places = usePlaces('');
-  const blank = { catalogId: CUSTOM, nome: '', pais: '', dataChegada: '', dataSaida: '', ordem: '' };
-  const [f, setF] = useState(blank);
-  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((p) => ({ ...p, [k]: e.target.value }));
+  const [placeId, setPlaceId] = useState<number | null>(null);
+  const [dates, setDates] = useState({ dataChegada: '', dataSaida: '', ordem: '' });
+  const set = (k: keyof typeof dates) => (e: { target: { value: string } }) => setDates((p) => ({ ...p, [k]: e.target.value }));
   const errs = fieldErrors(mutation.error);
-  const bad = f.dataChegada && f.dataSaida && f.dataSaida < f.dataChegada ? 'A saída precisa ser depois da chegada.' : undefined;
+  const bad = dates.dataChegada && dates.dataSaida && dates.dataSaida < dates.dataChegada ? 'A saída precisa ser depois da chegada.' : undefined;
+  const place = places.data?.data.find((p) => p.id === placeId) ?? null;
 
   useEffect(() => {
     if (!open) return;
-    setF(editing
-      ? { catalogId: editing.catalogId != null ? String(editing.catalogId) : CUSTOM, nome: editing.name, pais: editing.country ?? '', dataChegada: editing.arrivalDate ?? '', dataSaida: editing.departureDate ?? '', ordem: String(position) }
-      : blank);
+    setPlaceId(null);
+    setDates(editing ? { dataChegada: editing.arrivalDate ?? '', dataSaida: editing.departureDate ?? '', ordem: String(position) } : { dataChegada: '', dataSaida: '', ordem: '' });
     addDestination.reset();
     updateDestination.reset();
   }, [open, editing]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  function pick(id: string) {
-    const p = places.data?.data.find((x) => String(x.id) === id);
-    setF((prev) => ({ ...prev, catalogId: id, nome: p?.name ?? '', pais: p?.country ?? '' }));
-  }
+  const options: CatalogOption[] = (places.data?.data ?? []).map((p) => {
+    const cat = placeCategory(p.category);
+    return {
+      id: p.id,
+      title: p.name,
+      subtitle: [p.city !== p.name ? p.city : null, p.country].filter(Boolean).join(', '),
+      photoUrl: p.photoUrl,
+      icon: cat?.icon,
+      keywords: `${p.country} ${p.category ?? ''}`,
+      tag: inTrip.includes(p.id) ? 'Já no roteiro' : undefined,
+      meta: p.averageRating != null ? <span className="inline-link"><Star size={14} weight="fill" aria-hidden /> {rating(p.averageRating)}</span> : undefined,
+    };
+  });
 
   function submit(e: FormEvent) {
     e.preventDefault();
     if (bad) return;
     if (editing) {
-      // PATCH: só manda o que mudou (país vazio apaga; datas vazias ficam como estavam).
+      // Edição: nome e país vêm do catálogo e não mudam; só datas e posição.
       const body: Record<string, unknown> = {};
-      if (f.nome.trim() !== editing.name) body.nome = f.nome.trim();
-      if (f.pais.trim() !== (editing.country ?? '')) body.pais = f.pais.trim();
-      if (f.dataChegada && f.dataChegada !== editing.arrivalDate) body.dataChegada = f.dataChegada;
-      if (f.dataSaida && f.dataSaida !== editing.departureDate) body.dataSaida = f.dataSaida;
-      if (f.ordem && Number(f.ordem) !== position) body.ordemVisita = Number(f.ordem);
+      if (dates.dataChegada && dates.dataChegada !== editing.arrivalDate) body.dataChegada = dates.dataChegada;
+      if (dates.dataSaida && dates.dataSaida !== editing.departureDate) body.dataSaida = dates.dataSaida;
+      if (dates.ordem && Number(dates.ordem) !== position) body.ordemVisita = Number(dates.ordem);
       if (Object.keys(body).length === 0) return onClose();
       updateDestination.mutate({ id: editing.id, body }, { onSuccess: onClose });
       return;
     }
+    if (!place) return;
     addDestination.mutate(
-      {
-        destinoCatalogoId: f.catalogId ? Number(f.catalogId) : null,
-        nome: f.nome.trim(),
-        pais: f.pais.trim() || null,
-        codigoPaisIso: f.catalogId ? null : toAlpha3(null, f.pais),
-        dataChegada: f.dataChegada || null,
-        dataSaida: f.dataSaida || null,
-      },
+      { destinoCatalogoId: place.id, nome: place.name, pais: place.country, dataChegada: dates.dataChegada || null, dataSaida: dates.dataSaida || null },
       { onSuccess: onClose },
     );
   }
+
+  const dateFields = (
+    <div className="form-row">
+      <Field label="Chegada" htmlFor="d-ch" error={errs.dataChegada}><DateField variant="form" id="d-ch" label="Chegada" value={dates.dataChegada} onChange={(v) => set('dataChegada')({ target: { value: v } })} rangeStart={dates.dataChegada} rangeEnd={dates.dataSaida} invalid={!!errs.dataChegada} describedBy="d-ch-msg" /></Field>
+      <Field label="Saída" htmlFor="d-sa" error={bad ?? errs.dataSaida}><DateField variant="form" id="d-sa" label="Saída" value={dates.dataSaida} onChange={(v) => set('dataSaida')({ target: { value: v } })} min={dates.dataChegada || undefined} rangeStart={dates.dataChegada} rangeEnd={dates.dataSaida} align="right" invalid={!!(bad ?? errs.dataSaida)} describedBy="d-sa-msg" /></Field>
+    </div>
+  );
+
   return (
     <Dialog open={open} onClose={onClose} title={editing ? `Editar ${editing.name}` : 'Adicionar destino'}>
       <form className="form" onSubmit={submit} noValidate>
         {mutation.error && !Object.keys(errs).length && <Alert kind="error">{errorMessage(mutation.error, 'editar o roteiro desta viagem')}</Alert>}
-        {!editing && (
-          <Field label="Destino" htmlFor="d-cat" helper="Destinos do catálogo já trazem passeios e hospedagens sugeridos.">
-            <select id="d-cat" value={f.catalogId} onChange={(e) => pick(e.target.value)}>
-              <option value={CUSTOM}>Outro lugar (digitar)</option>
-              {places.data?.data.map((p) => <option key={p.id} value={p.id}>{p.name}, {p.country}</option>)}
-            </select>
-          </Field>
-        )}
-        {(editing || f.catalogId === CUSTOM) && (
-          <div className="form-row">
-            <Field label="Cidade ou lugar" htmlFor="d-nome" error={errs.nome}><input id="d-nome" required value={f.nome} onChange={set('nome')} /></Field>
-            <Field label="País" htmlFor="d-pais" error={errs.pais}><input id="d-pais" value={f.pais} onChange={set('pais')} /></Field>
-          </div>
-        )}
-        <div className="form-row">
-          <Field label="Chegada" htmlFor="d-ch" error={errs.dataChegada}><input id="d-ch" type="date" value={f.dataChegada} onChange={set('dataChegada')} /></Field>
-          <Field label="Saída" htmlFor="d-sa" error={bad ?? errs.dataSaida}><input id="d-sa" type="date" min={f.dataChegada || undefined} value={f.dataSaida} onChange={set('dataSaida')} /></Field>
-        </div>
-        {editing && total > 1 && (
-          <Field label="Posição no roteiro" htmlFor="d-ordem" helper="Os outros destinos se ajustam sozinhos." error={errs.ordemVisita}>
-            <select id="d-ordem" value={f.ordem} onChange={set('ordem')}>
-              {Array.from({ length: total }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}º destino</option>)}
-            </select>
-          </Field>
+        {editing ? (
+          <>
+            <div className="catalog-chosen">
+              {editing.photoUrl ? <FadeImg className="catalog-thumb" src={editing.photoUrl} width={216} alt="" style={{ width: 72, height: 72 }} /> : <span className="catalog-thumb cat-icon" style={{ width: 72, height: 72 }}><MapPin size={30} aria-hidden /></span>}
+              <div className="catalog-text">
+                <p className="type-title-md">{editing.name}</p>
+                <p className="type-body-sm muted">{editing.country ?? 'País não informado'}</p>
+              </div>
+            </div>
+            {dateFields}
+            {total > 1 && (
+              <Field label="Posição no roteiro" htmlFor="d-ordem" helper="Os outros destinos se ajustam sozinhos." error={errs.ordemVisita}>
+                <select id="d-ordem" value={dates.ordem} onChange={set('ordem')}>
+                  {Array.from({ length: total }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}º destino</option>)}
+                </select>
+              </Field>
+            )}
+          </>
+        ) : (
+          <>
+            <CatalogPicker label="Destino" placeholder="Buscar cidade, país ou categoria" options={options} selectedId={placeId} onSelect={setPlaceId}
+              loading={places.isLoading} emptyText="O catálogo ainda não tem destinos." />
+            {place && dateFields}
+          </>
         )}
         <div className="form-actions">
           <Button variant="secondary" onClick={onClose}>Cancelar</Button>
-          <Button type="submit" busy={mutation.isPending} disabled={!f.nome.trim()}>{editing ? 'Salvar' : 'Adicionar'}</Button>
+          <Button type="submit" busy={mutation.isPending} disabled={!editing && !place}>{editing ? 'Salvar' : 'Adicionar'}</Button>
         </div>
       </form>
     </Dialog>
   );
 }
 
-/** Atividade ou hospedagem dentro de um destino da viagem, do catálogo da cidade ou personalizada. */
 /** Abrir o formulário de atividade: num destino, para hospedagem ou não, e com `activity` quando é edição. */
 type ActivityTarget = { stop: TripDestination; lodging: boolean; activity?: Activity };
 
-/** Preenche o formulário com uma atividade existente (edição). */
+/** Campos que o usuário preenche (o resto vem do catálogo). */
+const blankForm = { data: '', hora: '', noites: '1', custoPrevisto: '', status: 'PENDING', durH: '', durM: '', descricao: '' };
+
+/** Preenche os campos editáveis com uma atividade existente (edição). */
 function formFrom(a: Activity, lodging: boolean) {
-  const n = lodging ? nights(a.durationMinutes) ?? 1 : 1;
   const d = !lodging && a.durationMinutes ? a.durationMinutes : 0;
   return {
-    catalogoAtividadeId: a.catalogId != null ? String(a.catalogId) : CUSTOM,
-    nome: a.name,
-    tipo: lodging ? 'Hospedagem' : normalizeType(a.type) ?? 'Passeio',
-    local: a.place ?? '',
     data: a.dateTime ? a.dateTime.slice(0, 10) : '',
     hora: a.dateTime ? a.dateTime.slice(11, 16) : '',
-    noites: String(n),
+    noites: String(lodging ? nights(a.durationMinutes) ?? 1 : 1),
     custoPrevisto: a.estimatedCost != null ? String(a.estimatedCost) : '',
     status: a.status,
     durH: d ? String(Math.floor(d / 60)) : '',
@@ -299,67 +329,83 @@ function formFrom(a: Activity, lodging: boolean) {
   };
 }
 
+/**
+ * Atividade ou hospedagem de um destino: escolhida no catálogo da cidade (busca com foto). Nome, tipo e
+ * endereço/local vêm do catálogo e não se editam; o usuário completa data, horário ou noites, duração,
+ * situação, observações e custo. Na edição, os mesmos campos (o item do catálogo não troca).
+ */
 function ActivityDialog({ tripId, target, onClose }: { tripId: number; target: ActivityTarget | null; onClose: () => void }) {
   const { addActivity, updateActivity } = useTripMutations(tripId);
   const editing = target?.activity ?? null;
   const mutation = editing ? updateActivity : addActivity;
   const stop = target?.stop ?? null;
   const lodging = !!target?.lodging;
-  const catalog = useCatalogActivities(stop?.name);
-  const blank = { catalogoAtividadeId: CUSTOM, nome: '', tipo: lodging ? 'Hospedagem' : 'Passeio', local: '', data: '', hora: '', noites: '1', custoPrevisto: '', status: 'PENDING', durH: '', durM: '', descricao: '' };
-  const [f, setF] = useState(blank);
+  const places = usePlaces('');
+  const catalog = useAllCatalogActivities();
+  const [catalogId, setCatalogId] = useState<number | null>(null);
+  const [f, setF] = useState(blankForm);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((p) => ({ ...p, [k]: e.target.value }));
   const errs = fieldErrors(mutation.error);
-  const suggestions = (catalog.data ?? []).filter((a) => isLodging(a.type) === lodging && sameCity(a.city, stop?.name));
+
+  // Cidade do destino: pelo vínculo com o catálogo (ex.: "San Carlos de Bariloche") e pelo nome ("Bariloche").
+  const placeCity = stop?.catalogId != null ? places.data?.data.find((p) => p.id === stop.catalogId)?.city : null;
+  const inCity = (catalog.data ?? []).filter((a) => isLodging(a.type) === lodging && (sameCity(a.city, stop?.name) || sameCity(a.city, placeCity)));
+  const chosen = inCity.find((a) => a.id === catalogId) ?? null;
 
   useEffect(() => {
     if (!target) return;
-    setF(target.activity ? formFrom(target.activity, lodging) : blank);
+    setCatalogId(null);
+    setF(target.activity ? formFrom(target.activity, lodging) : blankForm);
     addActivity.reset();
     updateActivity.reset();
   }, [target]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  function pick(id: string) {
-    const a = suggestions.find((x) => String(x.id) === id);
-    if (!a) return setF((p) => ({ ...p, catalogoAtividadeId: CUSTOM }));
-    const n = Math.max(1, Number(f.noites) || 1);
-    setF((p) => ({
-      ...p,
-      catalogoAtividadeId: id,
-      nome: a.name,
-      tipo: normalizeType(a.type) ?? p.tipo,
-      local: a.location ?? '',
-      custoPrevisto: a.averagePrice != null ? String(lodging ? a.averagePrice * n : a.averagePrice) : p.custoPrevisto,
-    }));
+  // Ao escolher (ou mudar as noites), o custo começa pelo preço médio do catálogo.
+  function choose(id: number | null) {
+    setCatalogId(id);
+    const a = inCity.find((x) => x.id === id);
+    if (a?.averagePrice != null) setF((p) => ({ ...p, custoPrevisto: String(lodging ? a.averagePrice! * Math.max(1, Number(p.noites) || 1) : a.averagePrice) }));
   }
+  useEffect(() => {
+    if (!editing && lodging && chosen?.averagePrice != null) setF((p) => ({ ...p, custoPrevisto: String(chosen.averagePrice! * Math.max(1, Number(p.noites) || 1)) }));
+  }, [f.noites]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const options: CatalogOption[] = inCity.map((a) => ({
+    id: a.id,
+    title: a.name,
+    subtitle: [normalizeType(a.type) ?? a.type, a.location].filter(Boolean).join(' · '),
+    photoUrl: a.photoUrl,
+    icon: categoryIcon(a.type),
+    keywords: a.description ?? '',
+    meta: a.averagePrice != null ? `${a.averagePrice === 0 ? 'Grátis' : money(a.averagePrice)}${lodging && a.averagePrice > 0 ? '/noite' : ''}` : undefined,
+  }));
 
   function submit(e: FormEvent) {
     e.preventDefault();
     if (!stop) return;
     const n = Math.max(1, Number(f.noites) || 1);
-    const common = {
-      nome: f.nome.trim(),
-      tipo: lodging ? 'Hospedagem' : f.tipo,
+    const editable = {
       dataHorario: f.data ? `${f.data}T${f.hora || (lodging ? '14:00' : '09:00')}:00` : null,
       duracaoMinutos: lodging ? n * 1440 : (Number(f.durH) || 0) * 60 + (Number(f.durM) || 0) || null,
       custoPrevisto: f.custoPrevisto ? Number(f.custoPrevisto) : null,
       status: ACTIVITY_STATUS_TO_API[f.status as ActivityStatus],
     };
     if (editing) {
-      // PATCH: null não muda; string vazia apaga local e observações. Sem data, o horário fica como estava.
-      updateActivity.mutate(
-        { id: editing.id, body: { ...common, local: f.local.trim(), descricao: f.descricao.trim(), duracaoMinutos: common.duracaoMinutos ?? 0 } },
-        { onSuccess: onClose },
-      );
+      // PATCH só com o que o usuário pode mudar; string vazia apaga as observações.
+      updateActivity.mutate({ id: editing.id, body: { ...editable, descricao: f.descricao.trim(), duracaoMinutos: editable.duracaoMinutos ?? 0 } }, { onSuccess: onClose });
       return;
     }
+    if (!chosen) return;
     addActivity.mutate(
       {
         destinationId: stop.id,
         body: {
-          ...common,
-          catalogoAtividadeId: f.catalogoAtividadeId ? Number(f.catalogoAtividadeId) : null,
-          local: f.local.trim() || null,
+          ...editable,
+          catalogoAtividadeId: chosen.id,
+          // Nome, tipo e local saem do catálogo (o backend completaria pelo catalogoAtividadeId; o nome é obrigatório).
+          nome: chosen.name,
+          tipo: lodging ? 'Hospedagem' : chosen.type,
+          local: chosen.location,
           descricao: f.descricao.trim() || null,
         },
       },
@@ -368,62 +414,76 @@ function ActivityDialog({ tripId, target, onClose }: { tripId: number; target: A
   }
 
   const what = lodging ? 'hospedagem' : 'atividade';
+  const city = stop?.name ?? '';
+  const showFields = !!editing || !!chosen;
+  const fixed = editing
+    ? { name: editing.name, type: lodging ? 'Hospedagem' : normalizeType(editing.type) ?? editing.type, place: editing.place, photo: editing.photoUrl }
+    : chosen ? { name: chosen.name, type: lodging ? 'Hospedagem' : normalizeType(chosen.type) ?? chosen.type, place: chosen.location, photo: chosen.photoUrl } : null;
+
   return (
-    <Dialog open={!!target} onClose={onClose} title={editing ? `Editar ${what}` : stop ? `Nova ${what} em ${stop.name}` : `Nova ${what}`}>
+    <Dialog open={!!target} onClose={onClose} title={editing ? `Editar ${what}` : `Nova ${what} em ${city}`}>
       <form className="form" onSubmit={submit} noValidate>
         {mutation.error && !Object.keys(errs).length && <Alert kind="error">{errorMessage(mutation.error, 'editar o roteiro desta viagem')}</Alert>}
-        {!editing && suggestions.length > 0 && (
-          <Field label={lodging ? 'Hospedagens do catálogo' : 'Atividades do catálogo'} htmlFor="a-cat" helper="Escolha uma para preencher os campos, ou preencha você mesmo.">
-            <select id="a-cat" value={f.catalogoAtividadeId} onChange={(e) => pick(e.target.value)}>
-              <option value={CUSTOM}>{lodging ? 'Outra hospedagem' : 'Atividade personalizada'}</option>
-              {suggestions.map((a) => <option key={a.id} value={a.id}>{a.name}{a.averagePrice != null ? ` · ${money(a.averagePrice)}${lodging ? '/noite' : ''}` : ''}</option>)}
-            </select>
-          </Field>
+        {editing ? (
+          <div className="catalog-chosen">
+            {editing.photoUrl ? <FadeImg className="catalog-thumb" src={editing.photoUrl} width={216} alt="" style={{ width: 72, height: 72 }} /> : <span className="catalog-thumb cat-icon" style={{ width: 72, height: 72 }}>{(() => { const I = lodging ? Bed : categoryIcon(editing.type); return <I size={30} aria-hidden />; })()}</span>}
+            <div className="catalog-text"><p className="type-title-md">{editing.name}</p></div>
+          </div>
+        ) : (
+          <CatalogPicker
+            label={lodging ? `Hospedagem em ${city}` : `Atividade em ${city}`}
+            placeholder={lodging ? 'Buscar hotel, hostel ou bairro' : 'Buscar passeio, museu, restaurante…'}
+            options={options}
+            selectedId={catalogId}
+            onSelect={choose}
+            loading={catalog.isLoading || places.isLoading}
+            emptyText={`Ainda não há ${lodging ? 'hospedagens' : 'atividades'} de ${city} no catálogo.`}
+          />
         )}
-        <div className="form-row">
-          <Field label="Nome" htmlFor="a-nome" error={errs.nome}><input id="a-nome" required value={f.nome} onChange={set('nome')} placeholder={lodging ? 'Ex.: Copacabana Palace' : 'Ex.: Cristo Redentor'} /></Field>
-          {lodging ? (
-            <Field label="Endereço ou bairro" htmlFor="a-local" error={errs.local}><input id="a-local" value={f.local} onChange={set('local')} /></Field>
-          ) : (
-            <Field label="Tipo" htmlFor="a-tipo">
-              <select id="a-tipo" value={f.tipo} onChange={set('tipo')}>{ACTIVITY_TYPES.filter((t) => t !== 'Hospedagem').map((t) => <option key={t}>{t}</option>)}</select>
-            </Field>
-          )}
-        </div>
-        {!lodging && <Field label="Local" htmlFor="a-local" error={errs.local}><input id="a-local" value={f.local} onChange={set('local')} /></Field>}
-        <div className="form-row">
-          <Field label={lodging ? 'Check-in' : 'Data'} htmlFor="a-data" error={errs.dataHorario}>
-            <input id="a-data" type="date" value={f.data} min={stop?.arrivalDate ?? undefined} max={stop?.departureDate ?? undefined} onChange={set('data')} />
-          </Field>
-          {lodging ? (
-            <Field label="Noites" htmlFor="a-noites"><input id="a-noites" type="number" inputMode="numeric" min={1} max={60} value={f.noites} onChange={set('noites')} /></Field>
-          ) : (
-            <Field label="Horário" htmlFor="a-hora"><input id="a-hora" type="time" value={f.hora} onChange={set('hora')} /></Field>
-          )}
-        </div>
-        {!lodging && (
-          <fieldset className="field" style={{ border: 0, padding: 0, margin: 0 }}>
-            <legend className="type-label-md" style={{ marginBottom: 'var(--spacing-xs)' }}>Duração</legend>
+        {fixed && (
+          <ReadOnlyFacts items={[
+            { label: 'Tipo', value: fixed.type },
+            { label: lodging ? 'Endereço ou bairro' : 'Local', value: fixed.place },
+          ]} />
+        )}
+        {showFields && (
+          <>
             <div className="form-row">
-              <Field label="Horas" htmlFor="a-dur-h"><input id="a-dur-h" type="number" inputMode="numeric" min={0} max={23} value={f.durH} onChange={set('durH')} placeholder="0" /></Field>
-              <Field label="Minutos" htmlFor="a-dur-m"><input id="a-dur-m" type="number" inputMode="numeric" min={0} max={59} step={5} value={f.durM} onChange={set('durM')} placeholder="0" /></Field>
+              <Field label={lodging ? 'Check-in' : 'Data'} htmlFor="a-data" error={errs.dataHorario}>
+                <DateField variant="form" id="a-data" label={lodging ? 'Check-in' : 'Data'} value={f.data} onChange={(v) => set('data')({ target: { value: v } })} min={stop?.arrivalDate ?? undefined} max={stop?.departureDate ?? undefined} invalid={!!errs.dataHorario} describedBy="a-data-msg" />
+              </Field>
+              {lodging ? (
+                <Field label="Noites" htmlFor="a-noites"><input id="a-noites" type="number" inputMode="numeric" min={1} max={60} value={f.noites} onChange={set('noites')} /></Field>
+              ) : (
+                <Field label="Horário" htmlFor="a-hora"><input id="a-hora" type="time" value={f.hora} onChange={set('hora')} /></Field>
+              )}
             </div>
-          </fieldset>
+            {!lodging && (
+              <fieldset className="field" style={{ border: 0, padding: 0, margin: 0 }}>
+                <legend className="type-label-md" style={{ marginBottom: 'var(--spacing-xs)' }}>Duração</legend>
+                <div className="form-row">
+                  <Field label="Horas" htmlFor="a-dur-h"><input id="a-dur-h" type="number" inputMode="numeric" min={0} max={23} value={f.durH} onChange={set('durH')} placeholder="0" /></Field>
+                  <Field label="Minutos" htmlFor="a-dur-m"><input id="a-dur-m" type="number" inputMode="numeric" min={0} max={59} step={5} value={f.durM} onChange={set('durM')} placeholder="0" /></Field>
+                </div>
+              </fieldset>
+            )}
+            <Field label="Situação" htmlFor="a-status" helper={lodging ? 'Confirmada = reserva feita.' : 'Confirmada = ingresso comprado ou reserva feita.'}>
+              <select id="a-status" value={f.status} onChange={set('status')}>
+                {ACTIVITY_STATUSES.map((st) => <option key={st} value={st}>{ACTIVITY_STATUS_META[st].label}</option>)}
+              </select>
+            </Field>
+            <Field label="Observações" htmlFor="a-desc" helper="Opcional: número da reserva, o que levar, ponto de encontro…" error={errs.descricao}>
+              <textarea id="a-desc" maxLength={1000} value={f.descricao} onChange={set('descricao')} />
+            </Field>
+            <Field label={lodging ? 'Custo total da estadia (R$)' : 'Valor previsto (R$)'} htmlFor="a-custo" error={errs.custoPrevisto}
+              helper={!editing && chosen?.averagePrice != null ? 'Começa pelo preço médio do catálogo; ajuste se precisar.' : undefined}>
+              <input id="a-custo" type="number" inputMode="decimal" min={0} step="0.01" value={f.custoPrevisto} onChange={set('custoPrevisto')} />
+            </Field>
+          </>
         )}
-        <Field label="Situação" htmlFor="a-status" helper={lodging ? 'Confirmada = reserva feita.' : 'Confirmada = ingresso comprado ou reserva feita.'}>
-          <select id="a-status" value={f.status} onChange={set('status')}>
-            {ACTIVITY_STATUSES.map((st) => <option key={st} value={st}>{ACTIVITY_STATUS_META[st].label}</option>)}
-          </select>
-        </Field>
-        <Field label="Observações" htmlFor="a-desc" helper="Opcional: número da reserva, o que levar, ponto de encontro…" error={errs.descricao}>
-          <textarea id="a-desc" maxLength={1000} value={f.descricao} onChange={set('descricao')} />
-        </Field>
-        <Field label={lodging ? 'Custo total da estadia (R$)' : 'Valor previsto (R$)'} htmlFor="a-custo" error={errs.custoPrevisto}>
-          <input id="a-custo" type="number" inputMode="decimal" min={0} step="0.01" value={f.custoPrevisto} onChange={set('custoPrevisto')} />
-        </Field>
         <div className="form-actions">
           <Button variant="secondary" onClick={onClose}>Cancelar</Button>
-          <Button type="submit" busy={mutation.isPending} disabled={!f.nome.trim()}>{editing ? 'Salvar' : 'Adicionar'}</Button>
+          <Button type="submit" busy={mutation.isPending} disabled={!editing && !chosen}>{editing ? 'Salvar' : 'Adicionar'}</Button>
         </div>
       </form>
     </Dialog>

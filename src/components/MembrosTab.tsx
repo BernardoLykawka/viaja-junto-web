@@ -1,8 +1,9 @@
+import { useState } from 'react';
 import { Crown, Eye, PencilSimple, Trash } from '@phosphor-icons/react';
 import { errorMessage } from '../lib/api';
 import { useMembers, useTripMutations } from '../lib/queries';
 import type { Role, Trip } from '../lib/types';
-import { Alert, Avatar, Button, Skeleton } from './ui';
+import { Alert, Avatar, Button, ConfirmDialog, Skeleton } from './ui';
 import { inviteLink } from '../lib/invite';
 import { withOwner } from '../lib/members';
 
@@ -16,7 +17,8 @@ export function MembrosTab({ trip, meId }: { trip: Trip; meId: number | undefine
   const { data, isLoading, error } = useMembers(trip.id);
   const { setRole, removeMember } = useTripMutations(trip.id);
   const isOwner = trip.myRole === 'OWNER';
-  const mutError = setRole.error ?? removeMember.error;
+  const mutError = setRole.error;
+  const [removing, setRemoving] = useState<{ id: number; name: string } | null>(null);
 
   return (
     <section aria-labelledby="mem-h" className="stack">
@@ -42,7 +44,7 @@ export function MembrosTab({ trip, meId }: { trip: Trip; meId: number | undefine
                         <option value="EDITOR">Editor(a)</option>
                         <option value="VIEWER">Visualizador(a)</option>
                       </select>
-                      <Button variant="compact" icon={Trash} aria-label={`Remover ${m.user.name}`} onClick={() => window.confirm(`Remover ${m.user.name} da viagem?`) && removeMember.mutate(m.id)} />
+                      <Button variant="compact" icon={Trash} aria-label={`Remover ${m.user.name}`} onClick={() => { removeMember.reset(); setRemoving({ id: m.id, name: m.user.name }); }} />
                     </>
                   ) : (
                     <span className="chip static type-label-md"><meta.icon size={16} aria-hidden /> {meta.label}</span>
@@ -56,6 +58,17 @@ export function MembrosTab({ trip, meId }: { trip: Trip; meId: number | undefine
       {isOwner && trip.inviteCode && (
         <Alert kind="info">Para convidar alguém, envie o link de convite: <strong className="type-numeric-md" style={{ wordBreak: 'break-all' }}>{inviteLink(trip.id, trip.inviteCode)}</strong>. Quem abrir o link entra como editor(a); depois você pode mudar a permissão aqui.</Alert>
       )}
+      <ConfirmDialog
+        open={!!removing}
+        title="Remover da viagem?"
+        confirmLabel="Remover"
+        busy={removeMember.isPending}
+        error={removeMember.error ? errorMessage(removeMember.error, 'remover membros desta viagem') : undefined}
+        onClose={() => setRemoving(null)}
+        onConfirm={() => removing && removeMember.mutate(removing.id, { onSuccess: () => setRemoving(null) })}
+      >
+        <p><strong>{removing?.name}</strong> deixa de ver e editar esta viagem. Para voltar, precisa entrar de novo pelo link de convite.</p>
+      </ConfirmDialog>
     </section>
   );
 }

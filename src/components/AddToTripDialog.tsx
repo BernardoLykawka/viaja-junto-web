@@ -6,6 +6,7 @@ import { money } from '../lib/format';
 import { useAddCatalogActivityToTrip, useTripDestinations, useTrips } from '../lib/queries';
 import type { CatalogActivity, Place } from '../lib/types';
 import { Alert, Button, Dialog, Field } from './ui';
+import { DateField } from './DateField';
 import { ACTIVITY_STATUS_META, ACTIVITY_STATUSES } from '../lib/activityStatus';
 import { ACTIVITY_STATUS_TO_API } from '../lib/adapters';
 import type { ActivityStatus } from '../lib/types';
@@ -116,7 +117,7 @@ export function AddToTripDialog({ open, onClose, place, activity }: { open: bool
           </Field>
           <div className="form-row">
             <Field label={lodging ? 'Check-in' : 'Data'} htmlFor="at-date" error={outOfTrip ? 'Essa data fica fora das datas da viagem.' : undefined}>
-              <input id="at-date" type="date" value={date} min={trip?.startDate ?? undefined} max={trip?.endDate ?? undefined} onChange={(e) => setDate(e.target.value)} />
+              <DateField variant="form" id="at-date" label={lodging ? 'Check-in' : 'Data'} value={date} onChange={setDate} min={trip?.startDate ?? undefined} max={trip?.endDate ?? undefined} invalid={!!outOfTrip} describedBy="at-date-msg" />
             </Field>
             {lodging ? (
               <Field label="Noites" htmlFor="at-nights">

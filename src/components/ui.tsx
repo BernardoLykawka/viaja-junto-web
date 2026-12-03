@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
-import { ArrowRight, CheckCircle, CircleNotch, FlagCheckered, Info, Warning, WarningCircle, X, type Icon } from '@phosphor-icons/react';
+import { ArrowRight, CheckCircle, CircleNotch, FlagCheckered, Info, Trash, Warning, WarningCircle, X, type Icon } from '@phosphor-icons/react';
 import { initials } from '../lib/format';
 import type { TripStatus } from '../lib/types';
 
@@ -123,6 +123,34 @@ export function Dialog({ open, onClose, title, children }: { open: boolean; onCl
         </div>
       )}
     </dialog>
+  );
+}
+
+/**
+ * "Tem certeza?" antes de apagar: diz o que vai sumir, o foco começa em Cancelar (Enter não apaga sem querer)
+ * e o botão de apagar fica ocupado enquanto a API responde; um erro aparece dentro do próprio diálogo.
+ */
+export function ConfirmDialog({ open, title, children, confirmLabel, busy, error, onConfirm, onClose }: {
+  open: boolean;
+  title: string;
+  children: ReactNode;
+  confirmLabel: string;
+  busy?: boolean;
+  error?: ReactNode;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <Dialog open={open} onClose={busy ? () => {} : onClose} title={title}>
+      <div className="stack confirm-body">
+        <div className="type-body-md">{children}</div>
+        {error && <Alert kind="error">{error}</Alert>}
+        <div className="form-actions">
+          <Button variant="secondary" onClick={onClose} disabled={busy} autoFocus>Cancelar</Button>
+          <Button variant="danger" icon={Trash} busy={busy} onClick={onConfirm}>{confirmLabel}</Button>
+        </div>
+      </div>
+    </Dialog>
   );
 }
 
